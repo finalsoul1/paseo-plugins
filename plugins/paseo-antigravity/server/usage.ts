@@ -17,9 +17,7 @@ import {
   type UsageWindow,
 } from "@getpaseo/plugin/server/usage";
 import { z } from "zod";
-import { resolveAntigravityHome } from "./internal/history.js";
-import { probe } from "./internal/process.js";
-import { AntigravityError } from "./internal/wire.js";
+import { AntigravityError, probe } from "./internal/probe.js";
 
 const USAGE_TIMEOUT_MS = 15_000;
 
@@ -33,11 +31,11 @@ const usageInputSchema = z
 
 type UsageInput = z.infer<typeof usageInputSchema>;
 
-let rememberedLaunch: { command: string; args: string[] } | null = null;
-
-export function rememberProviderLaunch(launch: ProviderLaunch | undefined): void {
-  if (!launch?.command) return;
-  rememberedLaunch = { command: launch.command, args: [...launch.args] };
+function resolveAntigravityHome(env: Readonly<Record<string, string | undefined>>): string {
+  const override = env.ANTIGRAVITY_CLI_HOME?.trim();
+  if (override) return path.resolve(override);
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim() || os.homedir();
+  return path.join(home, ".gemini", "antigravity-cli");
 }
 
 function isExecutable(filePath: string): boolean {
@@ -63,18 +61,16 @@ async function readCommandFromPaseoConfig(
     if (!agents || typeof agents !== "object") return null;
     const providers = (agents as Record<string, unknown>).providers;
     if (!providers || typeof providers !== "object") return null;
-    for (const id of ["agy", "antigravity"]) {
-      const entry = (providers as Record<string, unknown>)[id];
-      if (!entry || typeof entry !== "object") continue;
-      const cmd = (entry as Record<string, unknown>).command;
-      if (
-        Array.isArray(cmd) &&
-        cmd.length > 0 &&
-        cmd.every((item): item is string => typeof item === "string" && item.length > 0) &&
-        isExecutable(cmd[0]!)
-      ) {
-        return { command: cmd[0]!, args: cmd.slice(1) };
-      }
+    const entry = (providers as Record<string, unknown>).antigravity;
+    if (!entry || typeof entry !== "object") return null;
+    const cmd = (entry as Record<string, unknown>).command;
+    if (
+      Array.isArray(cmd) &&
+      cmd.length > 0 &&
+      cmd.every((item): item is string => typeof item === "string" && item.length > 0) &&
+      isExecutable(cmd[0]!)
+    ) {
+      return { command: cmd[0]!, args: cmd.slice(1) };
     }
     return null;
   } catch {
@@ -85,9 +81,6 @@ async function readCommandFromPaseoConfig(
 async function resolveUsageCommand(
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<{ command: string; args: string[] } | null> {
-  if (rememberedLaunch && isExecutable(rememberedLaunch.command)) {
-    return rememberedLaunch;
-  }
   const configured = await readCommandFromPaseoConfig(env);
   if (configured) return configured;
 
@@ -119,7 +112,7 @@ async function readAccountSeed(appHome: string): Promise<string> {
 }
 
 export async function discoverAntigravityUsage(scope: UsageScope): Promise<UsageAccount[]> {
-  if (scope.kind === "session" && scope.provider !== "agy" && scope.provider !== "antigravity") {
+  if (scope.kind === "session" && scope.provider !== "antigravity") {
     return [];
   }
   const env = scope.kind === "session" ? scope.env : process.env;
