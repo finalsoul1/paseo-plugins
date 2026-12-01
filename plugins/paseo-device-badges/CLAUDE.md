@@ -5,8 +5,11 @@
 ## 구조
 
 - `server/devices.ts`: `simctl`·`PlistBuddy`·`adb`·`lsof`를 실행해 상태를 모은다.
-- `server/config.ts`: `~/.config/paseo-device-badges/config.json`에서 시뮬레이터 이름 접두사·번들 ID·포트 키를 읽는다. 형식은 `config.example.json`에 있다.
-- `client/badges.tsx`: 워크스페이스 `directory`와 서버 결과를 맞춰 배지를 그린다.
+- `server/config.ts`: `~/.config/paseo-device-badges/config.json`에서 시뮬레이터 이름 접두사·번들 ID·포트 키·로컬 개발 모드 키를 읽는다. 형식은 `config.example.json`에 있다.
+- `client/badges.tsx`: 워크스페이스 `directory`와 서버 결과를 맞춰 행 배지를 그린다.
+- `client/devices-sidebar.tsx`: 사이드바 헤더의 안드로이드 기기 줄과 팝오버.
+- `client/status.ts`: 상태 query와 경로·시각 도우미.
+- adb 사용 기록은 `~/.claude/hooks/adb-usage-record.sh`·`.py`(저장소 밖, 전역 PostToolUse 훅)가 `~/.cache/paseo-device-badges/adb-usage.json`에 쓴다. 형식을 바꾸면 훅과 `server/devices.ts`의 `UsageSchema`를 같이 고친다.
 
 ## 작업 규칙
 
@@ -19,3 +22,4 @@
 - RPC 이름은 `/^[a-z][a-z0-9._-]*$/`만 허용된다. 대문자가 있으면 로드 단계에서 실패한다.
 - 시뮬레이터를 띄우는 workspace script는 앱을 실행하고 바로 끝나서 lifecycle이 `stopped`가 된다. 시뮬레이터 상태는 스크립트가 아니라 `simctl`로 판정한다.
 - 배지 글자가 길면 행 너비 때문에 잘린다. 종류는 아이콘으로 구분하고 글자에는 포트만 둔다.
+- `SidebarRow`는 긴 label을 줄바꿈한다. 기기 줄 label은 직접 잘라서 넘긴다.

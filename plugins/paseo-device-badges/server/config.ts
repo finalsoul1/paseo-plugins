@@ -5,11 +5,14 @@ import { z } from "zod";
 
 // 플러그인 서버는 cwd 가 "/" 이고 import.meta.url 도 없어서 플러그인 폴더 기준 경로를 쓸 수 없다.
 export const CONFIG_PATH = join(homedir(), ".config", "paseo-device-badges", "config.json");
+// Claude Code 훅이 에이전트가 adb 를 실행할 때마다 기록한다. 형식: { "<serial 또는 *>": { "cwd", "at" } }
+export const ADB_USAGE_PATH = join(homedir(), ".cache", "paseo-device-badges", "adb-usage.json");
 
 const SimulatorConfigSchema = z.object({
   namePrefix: z.string().min(1),
   bundleId: z.string().min(1),
   portPrefKey: z.string().min(1),
+  localDevPrefKey: z.string().min(1).optional(),
 });
 
 const ConfigSchema = z.object({ simulator: SimulatorConfigSchema.optional() });
