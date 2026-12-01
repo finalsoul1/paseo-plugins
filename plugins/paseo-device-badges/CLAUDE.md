@@ -1,0 +1,21 @@
+# paseo-device-badges
+
+워크스페이스 행에 iOS 시뮬레이터와 안드로이드 실기기(`adb reverse`)가 보는 포트를 배지로 보여 주는 Paseo 플러그인이다. 판정 규칙과 결정 근거는 `docs/specs/`에 있다.
+
+## 구조
+
+- `server/devices.ts`: `simctl`·`PlistBuddy`·`adb`·`lsof`를 실행해 상태를 모은다.
+- `server/config.ts`: `~/.config/paseo-device-badges/config.json`에서 시뮬레이터 이름 접두사·번들 ID·포트 키를 읽는다. 형식은 `config.example.json`에 있다.
+- `client/badges.tsx`: 워크스페이스 `directory`와 서버 결과를 맞춰 배지를 그린다.
+
+## 작업 규칙
+
+- 고친 뒤 순서: `npm run typecheck` → `paseo plugin reload paseo-device-badges` → `paseo plugin ls`에서 `running` 확인 → `paseo plugin logs paseo-device-badges`. 데몬 재시작은 하지 않는다.
+- 이 저장소는 공개 저장소다. 회사 앱의 번들 ID, 시뮬레이터 이름, plist 키 같은 값은 코드·문서·예시에 넣지 않고 홈 디렉터리 설정 파일에만 둔다.
+
+## 함정
+
+- 플러그인 서버는 cwd가 `/`이고 `import.meta.url`이 `undefined`다. 플러그인 폴더 기준 상대 경로로 파일을 읽을 수 없다.
+- RPC 이름은 `/^[a-z][a-z0-9._-]*$/`만 허용된다. 대문자가 있으면 로드 단계에서 실패한다.
+- 시뮬레이터를 띄우는 workspace script는 앱을 실행하고 바로 끝나서 lifecycle이 `stopped`가 된다. 시뮬레이터 상태는 스크립트가 아니라 `simctl`로 판정한다.
+- 배지 글자가 길면 행 너비 때문에 잘린다. 종류는 아이콘으로 구분하고 글자에는 포트만 둔다.

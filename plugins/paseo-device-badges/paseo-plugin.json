@@ -1,0 +1,7 @@
+{
+  "id": "paseo-device-badges",
+  "name": "기기 배지",
+  "requirements": {
+    "paseo": ">=0.16.0"
+  }
+}
