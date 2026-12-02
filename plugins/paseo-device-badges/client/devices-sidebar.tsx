@@ -6,9 +6,28 @@ import {
   useWorkspaces,
 } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
-import { Text, View } from "react-native";
+import { useEffect } from "react";
+import { Pressable, Text, View } from "react-native";
 import type { AdbDevice, DeviceStatus } from "../shared/status";
 import { RECENT_USE_MS, relativeTime, trimSlash, useDeviceStatus, useNow } from "./status";
+
+// SDK 의 팝오버는 누를 때 여는 용도라 hover 동작이 없다. 열고 닫는 시점을 여기서 정하고,
+// 팝오버의 close 는 팝오버 안에서만 받으므로 열려 있는 동안 모듈 변수에 둔다.
+const HOVER_OPEN_MS = 300;
+const HOVER_CLOSE_MS = 250;
+let closePopover: (() => void) | null = null;
+let openTimer: ReturnType<typeof setTimeout> | undefined;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelHoverTimers() {
+  clearTimeout(openTimer);
+  clearTimeout(closeTimer);
+}
+
+function scheduleClose() {
+  cancelHoverTimers();
+  closeTimer = setTimeout(() => closePopover?.(), HOVER_CLOSE_MS);
+}
 
 // 사이드바 폭에서 한 줄에 들어가는 대략의 글자 폭. 한글은 영문 두 글자 폭으로 센다.
 const LABEL_MAX_WIDTH = 34;
@@ -84,11 +103,22 @@ function DeviceDetail({ device, status, theme, now }: { device: AdbDevice; statu
   );
 }
 
-function DevicesPopover({ theme }: PluginPopoverProps) {
+function DevicesPopover({ theme, close }: PluginPopoverProps) {
   const status = useDeviceStatus();
   const now = useNow();
+  useEffect(() => {
+    closePopover = close;
+    return () => {
+      if (closePopover === close) closePopover = null;
+    };
+  }, [close]);
   return (
-    <View style={{ padding: 12, gap: 12, minWidth: 260 }}>
+    <Pressable
+      accessible={false}
+      onHoverIn={cancelHoverTimers}
+      onHoverOut={scheduleClose}
+      style={{ padding: 12, gap: 12, minWidth: 260 }}
+    >
       {status && status.adbDevices.length > 0 ? (
         status.adbDevices.map((device) => (
           <DeviceDetail key={device.serial} device={device} status={status} theme={theme} now={now} />
@@ -96,7 +126,7 @@ function DevicesPopover({ theme }: PluginPopoverProps) {
       ) : (
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>연결된 안드로이드 기기가 없습니다</Text>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -104,11 +134,22 @@ export function DevicesSidebarItem({ theme, openPopover }: PluginSidebarItemProp
   const status = useDeviceStatus();
   const now = useNow();
   if (!status || status.adbDevices.length === 0) return null;
+  const open = () => {
+    cancelHoverTimers();
+    if (!closePopover) openPopover(DevicesPopover);
+  };
   return (
-    <>
+    <Pressable
+      accessible={false}
+      onHoverIn={() => {
+        cancelHoverTimers();
+        openTimer = setTimeout(open, HOVER_OPEN_MS);
+      }}
+      onHoverOut={scheduleClose}
+    >
       {status.adbDevices.map((device) => (
-        <DeviceRow key={device.serial} device={device} theme={theme} now={now} onPress={() => openPopover(DevicesPopover)} />
+        <DeviceRow key={device.serial} device={device} theme={theme} now={now} onPress={open} />
       ))}
-    </>
+    </Pressable>
   );
 }
