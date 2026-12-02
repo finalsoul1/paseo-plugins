@@ -1,4 +1,4 @@
 {
   "id": "rose-pine-dawn",
-  "requirements": { "paseo": ">=0.8.0" }
+  "requirements": { "paseo": ">=0.16.0" }
 }

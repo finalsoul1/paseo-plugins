@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 
 // Values come from rose-pine/neovim lua/rose-pine/palette.lua (dawn).
-// Paseo expands these eight keys into a larger token set, so the comments below
+// Paseo expands these keys into a larger token set, so the comments below
 // record which derived token forced a value away from the obvious source color.
 export default function contribute(client: PluginClientContext) {
   client.addTheme({
@@ -19,8 +19,15 @@ export default function contribute(client: PluginClientContext) {
       border: "#DFDAD9",
       mutedForeground: "#797593",
       accent: "#907AA9",
-      // muted: ring also fills foregroundExtraMuted and terminalBrightBlack
+      // muted: ring also fills terminalBrightBlack
       ring: "#9893A5",
+      // highlight_med and highlight_high
+      sidebarHover: "#DFDAD9",
+      sidebarSelected: "#CECACD",
+      surface3: "#DFDAD9",
+      surface4: "#CECACD",
+      // muted
+      foregroundExtraMuted: "#9893A5",
     },
   });
   return () => {};
