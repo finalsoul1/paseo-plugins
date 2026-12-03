@@ -1,6 +1,0 @@
-{
-  "id": "paseo-antigravity",
-  "name": "Antigravity Usage",
-  "description": "Antigravity usage source that shows per-model-group limits and credits in the Paseo usage window.",
-  "requirements": { "paseo": ">=0.16.0" }
-}
