@@ -1,17 +1,12 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { autoOpenTargets, markAutoOpened } from "../shared/auto-open";
 
-const PANEL_ID = "paseo-simulator-panel/simulator";
-
 async function autoOpenSimulatorTab(client: PluginClientContext, workspaceId: string): Promise<void> {
   try {
     const layout = client.workspaceLayout(workspaceId);
-    const before = layout.get();
-    if (!before.tabs.some((tab) => tab.panelId === PANEL_ID)) {
-      layout.open({ panelId: "simulator" }, { placement: { type: "explorer" } });
-      // 자동 열기 때문에 사용자가 접어 둔 Explorer 가 펼쳐지지 않게 한다.
-      if (!before.explorer.visible && layout.get().explorer.visible) layout.explorer.hide();
-    }
+    // 패널이 보여야 serve-sim 이 뜨므로, 이미 있는 탭이어도 앞으로 가져오고 접힌 Explorer 는 펼친다.
+    layout.open({ panelId: "simulator" }, { placement: { type: "explorer" } });
+    layout.explorer.show();
     await client.rpc(markAutoOpened, { workspaceId });
   } catch (error) {
     // 앱이 워크스페이스 목록을 아직 받지 않았으면 PluginWorkspaceUnavailableError 가 난다. 다음 알림 때 다시 시도한다.
