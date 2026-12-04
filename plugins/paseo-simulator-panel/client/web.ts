@@ -60,7 +60,7 @@ interface VideoDecoderLike {
   readonly state: string;
 }
 
-declare const VideoDecoder: (new (init: { output: (frame: VideoFrameLike) => void; error: (error: Error) => void }) => VideoDecoderLike) | undefined;
+declare const VideoDecoder: new (init: { output: (frame: VideoFrameLike) => void; error: (error: Error) => void }) => VideoDecoderLike;
 declare const EncodedVideoChunk: new (init: { type: "key" | "delta"; timestamp: number; data: Uint8Array }) => unknown;
 declare function createImageBitmap(source: unknown): Promise<{ width: number; height: number; close(): void }>;
 declare const Blob: new (parts: unknown[], options: { type: string }) => unknown;
@@ -96,16 +96,19 @@ function avcCodec(description: Uint8Array): string {
   return `avc1.${[1, 2, 3].map((index) => description[index].toString(16).padStart(2, "0")).join("")}`;
 }
 
-async function playAvcc(url: string, canvas: CanvasElement, signal: { aborted: boolean }, onFail: (error: unknown) => void) {
+async function playAvcc(url: string, canvas: CanvasElement, signal: AbortSignal, onFail: (error: unknown) => void) {
   const context = canvas.getContext("2d");
-  if (!context || !VideoDecoder) return onFail(new Error("WebCodecs 를 쓸 수 없다"));
+  if (!context) return onFail(new Error("canvas 2d context 를 얻지 못했다"));
   const draw = (source: unknown, width: number, height: number) => {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     context.drawImage(source, 0, 0);
   };
+  // seed JPEG 는 비동기로 풀려서 H.264 프레임보다 늦게 그려질 수 있다. 그러면 정지 화면에서 옛 화면이 남는다.
+  let decodedFrame = false;
   const decoder = new VideoDecoder({
     output: (frame) => {
+      decodedFrame = true;
       if (!signal.aborted) draw(frame, frame.displayWidth, frame.displayHeight);
       frame.close();
     },
@@ -116,12 +119,12 @@ async function playAvcc(url: string, canvas: CanvasElement, signal: { aborted: b
   let waitingForKey = true;
   let pending = new Uint8Array(0);
   try {
-    const response = await fetch(url, { signal: signal as AbortSignal });
+    const response = await fetch(url, { signal });
     if (!response.ok || !response.body) throw new Error(`스트림 응답 ${response.status}`);
     const reader = response.body.getReader();
     while (!signal.aborted) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) throw new Error("H.264 스트림이 끝났다");
       const merged = new Uint8Array(pending.length + value.length);
       merged.set(pending, 0);
       merged.set(value, pending.length);
@@ -142,10 +145,13 @@ async function playAvcc(url: string, canvas: CanvasElement, signal: { aborted: b
         } else if (tag === AVCC_DELTA && configured && !waitingForKey) {
           decoder.decode(new EncodedVideoChunk({ type: "delta", timestamp: Date.now() * 1000, data: payload }));
         } else if (tag === AVCC_SEED_JPEG) {
-          void createImageBitmap(new Blob([payload], { type: "image/jpeg" })).then((bitmap) => {
-            if (!signal.aborted) draw(bitmap, bitmap.width, bitmap.height);
-            bitmap.close();
-          });
+          createImageBitmap(new Blob([payload], { type: "image/jpeg" })).then(
+            (bitmap) => {
+              if (!signal.aborted && !decodedFrame) draw(bitmap, bitmap.width, bitmap.height);
+              bitmap.close();
+            },
+            () => undefined,
+          );
         }
       }
     }
@@ -191,6 +197,18 @@ export function StreamView({
   const held = useRef(new Set<number>());
   const canvas = useRef<CanvasElement | null>(null);
   const [useMjpeg, setUseMjpeg] = useState(typeof VideoDecoder === "undefined");
+  const latest = useRef({ onKey, onKeyboardChange });
+  latest.current = { onKey, onKeyboardChange };
+
+  // 포커스된 요소가 언마운트되거나 canvas 가 img 로 바뀌면 blur 가 오지 않는다. 눌린 키를 여기서 놓는다.
+  useEffect(
+    () => () => {
+      for (const usage of held.current) latest.current.onKey("up", usage);
+      held.current.clear();
+      latest.current.onKeyboardChange(false);
+    },
+    [useMjpeg],
+  );
 
   useEffect(() => {
     if (Platform.OS !== "web" || useMjpeg || !canvas.current) return;

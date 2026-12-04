@@ -22,7 +22,7 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - 모바일 호환 audit: `rg -n "document\.|window\.|localStorage|navigator\.|<[a-z]+[ >]|className=|onClick=" client/`. `client/web.ts` 밖에서 걸리면 버그다.
 - 이 저장소는 공개 저장소다. 시뮬레이터 접두사 실제 값과 회사 앱 정보는 코드·문서·예시에 넣지 않는다.
 - 사용자가 쓰는 시뮬레이터에는 입력을 보내지 않는다. 조작 시험은 따로 만든 시뮬레이터에서 하고, 끝나면 지운다.
-- serve-sim 버전(`SERVE_SIM_VERSION`)을 올리면 `/helper/<udid>/stream.mjpeg`·`/ws` 경로와 `client/protocol.ts`의 메시지 형식을 serve-sim 소스(`src/middleware.ts`, `src/device-session.ts`)에서 다시 확인한다.
+- serve-sim 버전(`SERVE_SIM_VERSION`)을 올리면 `/helper/<udid>/stream.avcc`·`/stream.mjpeg`·`/ws` 경로, `client/protocol.ts`의 메시지 형식, `client/web.ts`가 읽는 `/stream.avcc` 봉투 형식(`Sources/SimNative/StreamFormat.swift`)을 serve-sim 소스(`src/middleware.ts`, `src/device-session.ts`)에서 다시 확인한다.
 
 ## 함정
 
@@ -32,7 +32,7 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - serve-sim은 스트림 요청이 와야 캡처를 시작하고, 그 전에는 config의 width·height가 0이다. 화면 크기를 ws config 메시지로 기다리면 서로 기다리다 멈춘다.
 - MJPEG는 프레임마다 원본 크기 JPEG를 디코딩해서 조작 반응이 늦었다(3초에 약 35MB). H.264는 화면이 바뀔 때만 프레임이 와서 같은 3초에 약 0.3MB였다. `/stream.avcc` 봉투는 4바이트 길이 + 태그(`0x01` avcC, `0x02` 키프레임, `0x03` 델타, `0x04` 첫 화면 JPEG)다.
 - Paseo 창이 가려져 있으면 `onLayout`이 오지 않는다. 패널 크기를 재지 않고 `object-fit: contain`으로 그린 뒤 여백을 빼고 좌표를 계산한다.
-- Paseo는 다른 워크스페이스로 옮기거나 다른 탭을 골라도 패널을 언마운트하지 않는다. 그래서 `offsetParent`와 `document.visibilityState`를 1초마다 확인해 보일 때만 `<img>` 스트림을 붙인다. 구독과 serve-sim은 마운트돼 있는 동안 유지한다(다시 띄우는 데 2초쯤 걸려서).
+- Paseo는 다른 워크스페이스로 옮기거나 다른 탭을 골라도 패널을 언마운트하지 않는다. 그래서 `offsetParent`와 `document.visibilityState`를 1초마다 확인해 보일 때만 화면 스트림(H.264 canvas, 대체 경로는 `<img>`)을 붙인다. 구독과 serve-sim은 마운트돼 있는 동안 유지한다(다시 띄우는 데 2초쯤 걸려서).
 - 창이 가려져 있으면 `screencapture -l` 결과가 갱신되지 않는다. 화면 확인은 창이 보일 때 한다.
 - HID 키는 물리 키라서 글자가 시뮬레이터 키보드 언어를 따른다(한국어면 a가 ㅁ으로 들어간다). Mac에서 보이는 글 그대로 넣는 경로는 붙여넣기뿐이다. `simctl pbcopy`로 시뮬레이터 클립보드에 넣은 뒤 HID로 ⌘V를 보낸다.
 - 플러그인 서버는 cwd가 `/`이고 `import.meta.url`이 `undefined`다. 경로는 홈 디렉터리 기준으로 만든다.

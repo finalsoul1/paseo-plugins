@@ -18,24 +18,31 @@ interface WorkspaceLister {
 }
 
 let opened: Promise<Set<string>> | null = null;
+let writing = Promise.resolve();
 
+// 파일이 없거나 깨졌으면 빈 기록으로 시작한다. 깨진 채로 두면 자동 열기가 매번 실패한다.
 function readOpened(): Promise<Set<string>> {
-  opened ??= readFile(OPENED_FILE, "utf8").then(
-    (text) => {
+  opened ??= readFile(OPENED_FILE, "utf8")
+    .then((text) => {
       const value: unknown = JSON.parse(text);
       return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
-    },
-    () => new Set<string>(),
-  );
+    })
+    .catch(() => new Set<string>());
   return opened;
 }
 
-export async function markOpened(workspaceId: string): Promise<void> {
-  const ids = await readOpened();
-  if (ids.has(workspaceId)) return;
-  ids.add(workspaceId);
-  await mkdir(CACHE_DIR, { recursive: true });
-  await writeFile(OPENED_FILE, JSON.stringify([...ids]));
+// 패널이 여러 워크스페이스를 한꺼번에 기록하면 쓰기가 겹쳐 파일이 잘릴 수 있어 차례로 쓴다.
+export function markOpened(workspaceId: string): Promise<void> {
+  writing = writing
+    .then(async () => {
+      const ids = await readOpened();
+      if (ids.has(workspaceId)) return;
+      ids.add(workspaceId);
+      await mkdir(CACHE_DIR, { recursive: true });
+      await writeFile(OPENED_FILE, JSON.stringify([...ids]));
+    })
+    .catch((error) => console.error(`[simulator-panel] 자동 열기 기록 실패: ${String(error)}`));
+  return writing;
 }
 
 async function listWorkspaces(paseo: WorkspaceLister) {

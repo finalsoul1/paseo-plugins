@@ -6,7 +6,7 @@ import { execCommand, spawnProcess } from "@getpaseo/plugin/server";
 import { CACHE_DIR } from "./config";
 import { isBooted } from "./simulators";
 
-// 0.1.49 에서 동작을 확인했다. 올리면 스트림 경로·입력 프로토콜(client/protocol.ts)을 다시 확인한다.
+// 0.1.49 에서 동작을 확인했다. 올리면 스트림 경로·/stream.avcc 봉투(client/web.ts)·입력 프로토콜(client/protocol.ts)을 다시 확인한다.
 const SERVE_SIM_VERSION = "0.1.49";
 const INSTALL_DIR = join(CACHE_DIR, `serve-sim-${SERVE_SIM_VERSION}`);
 const ENTRY = join(INSTALL_DIR, "node_modules", "serve-sim", "dist", "serve-sim.js");

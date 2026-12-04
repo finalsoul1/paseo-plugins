@@ -75,6 +75,8 @@ export class HelperProxy {
       (reply) => {
         response.writeHead(reply.statusCode ?? 502, { ...CORS_HEADERS, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
         reply.pipe(response);
+        // pipe 는 upstream 이 끊겨도 response 를 끝내지 않아서, 패널이 끝나지 않는 스트림을 계속 기다린다.
+        reply.on("close", () => response.destroy());
       },
     );
     upstream.on("socket", (socket) => this.track(target, socket, request.socket));
