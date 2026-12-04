@@ -1,6 +1,7 @@
 import { isShown } from "paseo-ui-kit";
 import { createElement, useEffect, useRef, useState, type ReactElement } from "react";
 import { Platform } from "react-native";
+import { hidUsage } from "./keyboard";
 import type { TouchPhase } from "./protocol";
 
 // 이 플러그인은 DOM lib 없이 타입체크한다. 이 모듈에서 쓰는 것만 선언한다.
@@ -9,6 +10,23 @@ interface ImageElement {
   naturalHeight: number;
   getBoundingClientRect(): { left: number; top: number; width: number; height: number };
   setPointerCapture(pointerId: number): void;
+  focus(): void;
+  blur(): void;
+}
+
+interface KeyboardEventLike {
+  code: string;
+  key: string;
+  metaKey: boolean;
+  repeat: boolean;
+  currentTarget: ImageElement;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+interface ClipboardEventLike {
+  clipboardData: { getData(type: string): string } | null;
+  preventDefault(): void;
 }
 
 interface PointerEventLike {
@@ -40,14 +58,22 @@ function clamp(value: number) {
 
 // MJPEG 는 <img> 에 주소만 주면 브라우저가 프레임마다 다시 그린다. React Native 의 Image 는 웹에서
 // 배경 이미지로 그려서 쓰지 않는다. 패널 크기를 재지 않고 부모를 꽉 채운 뒤 비율은 object-fit 으로 맞춘다.
+// 화면을 누르면 키보드 입력을 받고 Esc 로 놓는다. ⌘ 조합은 Paseo 단축키가 쓰도록 보내지 않고, ⌘V 만 붙여넣기로 받는다.
 export function StreamImage({
   src,
   onTouch,
+  onKey,
+  onPaste,
+  onKeyboardChange,
 }: {
   src: string;
   onTouch: (phase: TouchPhase, x: number, y: number) => void;
+  onKey: (type: "down" | "up", usage: number) => void;
+  onPaste: (text: string) => void;
+  onKeyboardChange: (active: boolean) => void;
 }): ReactElement | null {
   const pressed = useRef<number | null>(null);
+  const held = useRef(new Set<number>());
   if (Platform.OS !== "web") return null;
 
   const finish = (event: PointerEventLike) => {
@@ -61,7 +87,9 @@ export function StreamImage({
     src,
     alt: "",
     draggable: false,
+    tabIndex: 0,
     style: {
+      outline: "none",
       position: "absolute",
       inset: 0,
       width: "100%",
@@ -77,6 +105,8 @@ export function StreamImage({
       if (!point || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
+      // pointerdown 의 preventDefault 는 mousedown 을 막아서 포커스가 저절로 오지 않는다.
+      event.currentTarget.focus();
       pressed.current = event.pointerId;
       onTouch("begin", point.x, point.y);
     },
@@ -88,6 +118,42 @@ export function StreamImage({
     onPointerUp: finish,
     onPointerCancel: finish,
     onLostPointerCapture: finish,
+    onFocus: () => onKeyboardChange(true),
+    onBlur: () => {
+      // 누른 채로 포커스를 잃으면 시뮬레이터에서 키가 계속 눌린 상태로 남는다.
+      for (const usage of held.current) onKey("up", usage);
+      held.current.clear();
+      onKeyboardChange(false);
+    },
+    onKeyDown: (event: KeyboardEventLike) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.currentTarget.blur();
+        return;
+      }
+      if (event.metaKey) return;
+      const usage = hidUsage(event.code);
+      if (usage === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      // 길게 누를 때의 반복 입력은 시뮬레이터가 직접 만든다.
+      if (event.repeat || held.current.has(usage)) return;
+      held.current.add(usage);
+      onKey("down", usage);
+    },
+    onKeyUp: (event: KeyboardEventLike) => {
+      const usage = hidUsage(event.code);
+      if (usage === null || !held.current.delete(usage)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onKey("up", usage);
+    },
+    onPaste: (event: ClipboardEventLike) => {
+      const text = event.clipboardData?.getData("text/plain");
+      if (!text) return;
+      event.preventDefault();
+      onPaste(text);
+    },
   });
 }
 

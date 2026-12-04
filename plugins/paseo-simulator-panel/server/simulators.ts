@@ -1,4 +1,4 @@
-import { execCommand } from "@getpaseo/plugin/server";
+import { execCommand, spawnProcess } from "@getpaseo/plugin/server";
 
 export interface Simulator {
   udid: string;
@@ -29,4 +29,15 @@ export async function isBooted(udid: string): Promise<boolean> {
 
 export function worktreeName(directory: string): string {
   return directory.replace(/\/+$/, "").split("/").pop() ?? "";
+}
+
+export function copyToPasteboard(udid: string, text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawnProcess("xcrun", ["simctl", "pbcopy", udid], { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.once("error", reject);
+    child.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(stderr.trim() || `simctl pbcopy 종료 코드 ${code}`))));
+    child.stdin?.end(text);
+  });
 }

@@ -11,7 +11,8 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - `server/auto-open.ts`·`client/auto-open.ts`: 켜진 시뮬레이터가 있는 워크스페이스에 탭을 한 번 열고 Explorer를 펼친다. 연 워크스페이스는 `~/.cache/paseo-simulator-panel/auto-opened.json`에 기록한다.
 - `server/simulator-app.ts`: 스트림 시작 전에 Simulator.app을 창 없이 실행하고, `hideSimulatorApp`이면 숨긴다. 숨기기는 `NSRunningApplication.hide`(JXA)라 손쉬운 사용 권한이 필요 없다.
 - `client/panel.tsx`: 보일 때만 구독하고, 상태별 문구와 화면·홈 버튼을 그린다.
-- `client/web.ts`: `<img>` 스트림, 클릭 좌표 계산, 표시 여부 확인. DOM 코드는 이 파일에만 둔다.
+- `client/web.ts`: `<img>` 스트림, 클릭 좌표 계산, 키보드·붙여넣기 이벤트, 표시 여부 확인. DOM 코드는 이 파일에만 둔다.
+- `client/keyboard.ts`: `KeyboardEvent.code`를 HID usage로 바꾸는 표. ⌘(GUI) 키는 Paseo 단축키용으로 일부러 뺐다.
 - `client/socket.ts`·`client/protocol.ts`: 입력 메시지 전송과 형식.
 
 ## 작업 규칙
@@ -32,4 +33,5 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - Paseo 창이 가려져 있으면 `onLayout`이 오지 않는다. 패널 크기를 재지 않고 `object-fit: contain`으로 그린 뒤 여백을 빼고 좌표를 계산한다.
 - Paseo는 다른 워크스페이스로 옮기거나 다른 탭을 골라도 패널을 언마운트하지 않는다. 그래서 `offsetParent`와 `document.visibilityState`를 1초마다 확인해 보일 때만 구독한다.
 - 창이 가려져 있으면 `screencapture -l` 결과가 갱신되지 않는다. 화면 확인은 창이 보일 때 한다.
+- HID 키는 물리 키라서 글자가 시뮬레이터 키보드 언어를 따른다(한국어면 a가 ㅁ으로 들어간다). Mac에서 보이는 글 그대로 넣는 경로는 붙여넣기뿐이다. `simctl pbcopy`로 시뮬레이터 클립보드에 넣은 뒤 HID로 ⌘V를 보낸다.
 - 플러그인 서버는 cwd가 `/`이고 `import.meta.url`이 `undefined`다. 경로는 홈 디렉터리 기준으로 만든다.

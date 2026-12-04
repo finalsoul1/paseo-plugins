@@ -1,6 +1,7 @@
 // serve-sim 0.1.49 의 /ws 메시지 형식. 첫 바이트가 종류이고 나머지는 UTF-8 JSON 이다.
 export const WS_TOUCH = 0x03;
 export const WS_BUTTON = 0x04;
+export const WS_KEY = 0x06;
 
 // iOS 가 아래쪽 가장자리에서 시작한 끌기를 홈 제스처로 처리하게 하는 값과, 그 영역(아래 7%)
 export const EDGE_BOTTOM = 3;

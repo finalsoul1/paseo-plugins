@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EDGE_BOTTOM, encodeMessage, HOME_INDICATOR_TOP, WS_BUTTON, WS_TOUCH, type TouchPhase } from "./protocol";
+import { USAGE_LEFT_GUI, USAGE_V } from "./keyboard";
+import { EDGE_BOTTOM, encodeMessage, HOME_INDICATOR_TOP, WS_BUTTON, WS_KEY, WS_TOUCH, type TouchPhase } from "./protocol";
 
 const RECONNECT_MS = 1_000;
 
@@ -47,5 +48,14 @@ export function useSimulatorSocket(url: string) {
 
   const pressButton = useCallback((button: "home") => send(WS_BUTTON, { button }), [send]);
 
-  return { connected, sendTouch, pressButton };
+  const sendKey = useCallback((type: "down" | "up", usage: number) => send(WS_KEY, { type, usage }), [send]);
+
+  const pressPaste = useCallback(() => {
+    send(WS_KEY, { type: "down", usage: USAGE_LEFT_GUI });
+    send(WS_KEY, { type: "down", usage: USAGE_V });
+    send(WS_KEY, { type: "up", usage: USAGE_V });
+    send(WS_KEY, { type: "up", usage: USAGE_LEFT_GUI });
+  }, [send]);
+
+  return { connected, sendTouch, pressButton, sendKey, pressPaste };
 }

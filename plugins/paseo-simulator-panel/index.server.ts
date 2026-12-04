@@ -2,9 +2,10 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { markOpened, watchAutoOpen } from "./server/auto-open";
 import { killOrphans } from "./server/serve-sim";
 import { SessionManager } from "./server/sessions";
+import { copyToPasteboard } from "./server/simulators";
 import { watchSimulator as watch } from "./server/watch";
 import { autoOpenTargets, markAutoOpened } from "./shared/auto-open";
-import { watchSimulator } from "./shared/panel";
+import { copyToSimulator, watchSimulator } from "./shared/panel";
 
 export default function contribute(server: PluginServerContext) {
   const sessions = new SessionManager();
@@ -19,6 +20,10 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(markAutoOpened, async ({ workspaceId }) => {
     await markOpened(workspaceId);
+    return {};
+  });
+  server.handle(copyToSimulator, async ({ udid, text }) => {
+    await copyToPasteboard(udid, text);
     return {};
   });
   return () => sessions.stopAll();

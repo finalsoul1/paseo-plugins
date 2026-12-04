@@ -1,9 +1,9 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { type PluginWorkspacePanelProps, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginWorkspacePanelProps, useRpc, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
 import { Button, LoadingText, SPACE } from "paseo-ui-kit";
 import { useRef, useState, type ReactNode } from "react";
 import { Platform, Text, View } from "react-native";
-import { type PanelStatus, watchSimulator } from "../shared/panel";
+import { copyToSimulator, type PanelStatus, watchSimulator } from "../shared/panel";
 import { useSimulatorSocket } from "./socket";
 import { StreamImage, useShown } from "./web";
 
@@ -43,17 +43,24 @@ function SimulatorStatus({ theme, directory }: { theme: PluginTheme; directory: 
     case "error":
       return <Message theme={theme} text={`화면을 받아 오지 못했습니다: ${status.message}`} />;
     case "streaming":
-      return <SimulatorScreen theme={theme} name={status.name} streamUrl={status.streamUrl} wsUrl={status.wsUrl} />;
+      return <SimulatorScreen theme={theme} name={status.name} udid={status.udid} streamUrl={status.streamUrl} wsUrl={status.wsUrl} />;
   }
 }
 
-function SimulatorScreen({ theme, name, streamUrl, wsUrl }: { theme: PluginTheme; name: string; streamUrl: string; wsUrl: string }) {
-  const { connected, sendTouch, pressButton } = useSimulatorSocket(wsUrl);
+function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl }: { theme: PluginTheme; name: string; udid: string; streamUrl: string; wsUrl: string }) {
+  const { connected, sendTouch, pressButton, sendKey, pressPaste } = useSimulatorSocket(wsUrl);
+  const copy = useRpc(copyToSimulator);
+  const [keyboard, setKeyboard] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  const paste = (text: string) => {
+    setPasteError(null);
+    copy({ udid, text }).then(pressPaste, (error: unknown) => setPasteError(error instanceof Error ? error.message : String(error)));
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ flex: 1, minHeight: 0, margin: SPACE.sm }}>
-        <StreamImage src={streamUrl} onTouch={sendTouch} />
+        <StreamImage src={streamUrl} onTouch={sendTouch} onKey={sendKey} onPaste={paste} onKeyboardChange={setKeyboard} />
       </View>
       <View
         style={{
@@ -67,7 +74,7 @@ function SimulatorScreen({ theme, name, streamUrl, wsUrl }: { theme: PluginTheme
         }}
       >
         <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12 }}>
-          {connected ? name : `${name} · 입력 연결 중`}
+          {!connected ? `${name} · 입력 연결 중` : pasteError ? `붙여넣기 실패: ${pasteError}` : keyboard ? `${name} · 키보드 입력 중 (Esc로 해제)` : name}
         </Text>
         <Button theme={theme} icon="House" accessibilityLabel="홈" onPress={() => pressButton("home")} variant="tertiary" disabled={!connected} />
       </View>
