@@ -1,3 +1,4 @@
 {
-  "namePrefix": "APP-"
+  "namePrefix": "APP-",
+  "hideSimulatorApp": false
 }

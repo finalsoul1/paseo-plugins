@@ -7,7 +7,10 @@ import { z } from "zod";
 export const CONFIG_PATH = join(homedir(), ".config", "paseo-simulator-panel", "config.json");
 export const CACHE_DIR = join(homedir(), ".cache", "paseo-simulator-panel");
 
-const ConfigSchema = z.object({ namePrefix: z.string().min(1) });
+const ConfigSchema = z.object({
+  namePrefix: z.string().min(1),
+  hideSimulatorApp: z.boolean().optional(),
+});
 
 export type PanelConfig = z.infer<typeof ConfigSchema>;
 

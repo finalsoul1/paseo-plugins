@@ -8,11 +8,11 @@
 - 화면과 입력은 [serve-sim](https://github.com/EvanBacon/serve-sim)이 중계한다. 화면은 MJPEG 스트림으로 받고, 클릭과 드래그는 탭과 스와이프로, 아래쪽 가장자리에서 시작한 드래그는 홈 제스처로 보낸다. 패널 아래 버튼으로 홈 버튼을 누를 수 있다.
 - serve-sim은 패널이 화면에 보이는 동안만 실행한다. 다른 워크스페이스로 옮기거나 다른 Explorer 탭을 고르거나 창을 숨기면 종료하고, 다시 보이면 새로 띄운다. 같은 시뮬레이터를 여러 창에서 보면 하나를 같이 쓴다.
 - 켜진 시뮬레이터가 있는 워크스페이스에는 Explorer에 「시뮬레이터」 탭을 한 번 자동으로 넣고 선택해 둔다. Explorer가 접혀 있으면 펼치지 않고, 직접 닫은 탭은 다시 넣지 않는다. ⌘K의 「시뮬레이터 패널 열기」로도 연다.
-- 시뮬레이터를 켜거나 만드는 일은 하지 않는다.
+- 시뮬레이터를 켜거나 만드는 일은 하지 않는다. Simulator.app이 꺼져 있으면 창 없이 실행한다.
 
 ## 설정
 
-`~/.config/paseo-simulator-panel/config.json`에 시뮬레이터 이름 접두사를 적는다. 형식은 `config.example.json`과 같다. 파일을 고치면 플러그인을 다시 로드하지 않아도 몇 초 안에 반영된다.
+`~/.config/paseo-simulator-panel/config.json`에 시뮬레이터 이름 접두사(`namePrefix`)를 적는다. `hideSimulatorApp`을 `true`로 두면 패널이 화면을 받기 시작할 때 Simulator.app 창을 숨긴다(다른 시뮬레이터 창도 함께 숨겨진다). 형식은 `config.example.json`과 같다. 파일을 고치면 플러그인을 다시 로드하지 않아도 몇 초 안에 반영된다.
 
 serve-sim은 처음 쓸 때 `npm`으로 `~/.cache/paseo-simulator-panel/`에 설치하고, PATH의 `node`(20 이상)로 실행한다. Apple Silicon Mac, Xcode command line tools가 필요하다.
 

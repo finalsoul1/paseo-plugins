@@ -1,6 +1,7 @@
 import type { PanelStatus } from "../shared/panel";
 import { CONFIG_PATH, loadConfig } from "./config";
 import type { SessionManager } from "./sessions";
+import { prepareSimulatorApp } from "./simulator-app";
 import { findSimulator, worktreeName } from "./simulators";
 import { sleep } from "./sleep";
 
@@ -45,6 +46,7 @@ export async function watchSimulator(
         await send({ state: "not-booted", name, simctlState: simulator.state });
       } else {
         await send({ state: "starting", name });
+        await prepareSimulatorApp(config.hideSimulatorApp === true);
         const lease = await sessions.acquire(simulator.udid);
         const startedAt = Date.now();
         try {

@@ -9,6 +9,7 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - `server/ws-proxy.ts`: 입력 WebSocket 중계. Origin을 빼고 serve-sim `/helper/<udid>/ws`로 넘긴다.
 - `server/watch.ts`: 패널 구독(`simulator-panel.watch`) 처리. 시뮬레이터 상태를 보내고 꺼져 있으면 3초마다 다시 본다. serve-sim이 연달아 실패하면 간격을 최대 60초까지 늘린다.
 - `server/auto-open.ts`·`client/auto-open.ts`: 켜진 시뮬레이터가 있는 워크스페이스에 탭을 한 번 넣는다. 연 워크스페이스는 `~/.cache/paseo-simulator-panel/auto-opened.json`에 기록한다.
+- `server/simulator-app.ts`: 스트림 시작 전에 Simulator.app을 창 없이 실행하고, `hideSimulatorApp`이면 숨긴다. 숨기기는 `NSRunningApplication.hide`(JXA)라 손쉬운 사용 권한이 필요 없다.
 - `client/panel.tsx`: 보일 때만 구독하고, 상태별 문구와 화면·홈 버튼을 그린다.
 - `client/web.ts`: `<img>` 스트림, 클릭 좌표 계산, 표시 여부 확인. DOM 코드는 이 파일에만 둔다.
 - `client/socket.ts`·`client/protocol.ts`: 입력 메시지 전송과 형식.
