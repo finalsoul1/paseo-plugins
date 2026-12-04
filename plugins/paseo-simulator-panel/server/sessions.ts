@@ -1,8 +1,9 @@
 import { startServeSim, STOP_GRACE_MS, type ServeSimProcess } from "./serve-sim";
-import { WsProxy } from "./ws-proxy";
+import { HelperProxy } from "./helper-proxy";
 
 export interface Lease {
   streamUrl: string;
+  avccUrl: string;
   wsUrl: string;
   // serve-sim 이 끝나면(시뮬레이터 종료 등) resolve 된다.
   ended: Promise<void>;
@@ -21,7 +22,7 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>();
   // 끄는 중인 serve-sim 이 끝나기 전에 같은 시뮬레이터로 새로 띄우면 둘이 동시에 캡처한다. 끝날 때까지 기다리려고 둔다.
   private readonly stopping = new Map<string, Promise<void>>();
-  private readonly proxy = new WsProxy();
+  private readonly proxy = new HelperProxy();
 
   async acquire(udid: string): Promise<Lease> {
     const session = this.sessions.get(udid) ?? this.start(udid);
@@ -36,14 +37,15 @@ export class SessionManager {
     try {
       const { port } = await session.ready;
       const path = `/helper/${udid}`;
-      const ws = await this.proxy.register(port, `${path}/ws`);
-      void session.ended.then(ws.release);
+      const relay = await this.proxy.register(port, path);
+      void session.ended.then(relay.release);
       return {
         streamUrl: `http://127.0.0.1:${port}${path}/stream.mjpeg`,
-        wsUrl: ws.url,
+        avccUrl: `http://${relay.baseUrl}/stream.avcc`,
+        wsUrl: `ws://${relay.baseUrl}/ws`,
         ended: session.ended,
         release: () => {
-          ws.release();
+          relay.release();
           release();
         },
       };

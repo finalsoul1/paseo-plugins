@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Platform, Text, View } from "react-native";
 import { copyToSimulator, type PanelStatus, watchSimulator } from "../shared/panel";
 import { useSimulatorSocket } from "./socket";
-import { StreamImage, useShown } from "./web";
+import { StreamView, useShown } from "./web";
 
 export function SimulatorPanel({ theme, workspaceId }: PluginWorkspacePanelProps) {
   const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
@@ -43,11 +43,11 @@ function SimulatorStatus({ theme, directory, shown }: { theme: PluginTheme; dire
     case "error":
       return <Message theme={theme} text={`화면을 받아 오지 못했습니다: ${status.message}`} />;
     case "streaming":
-      return <SimulatorScreen theme={theme} name={status.name} udid={status.udid} streamUrl={status.streamUrl} wsUrl={status.wsUrl} shown={shown} />;
+      return <SimulatorScreen theme={theme} name={status.name} udid={status.udid} streamUrl={status.streamUrl} avccUrl={status.avccUrl} wsUrl={status.wsUrl} shown={shown} />;
   }
 }
 
-function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl, shown }: { theme: PluginTheme; name: string; udid: string; streamUrl: string; wsUrl: string; shown: boolean }) {
+function SimulatorScreen({ theme, name, udid, streamUrl, avccUrl, wsUrl, shown }: { theme: PluginTheme; name: string; udid: string; streamUrl: string; avccUrl: string; wsUrl: string; shown: boolean }) {
   const { connected, sendTouch, pressButton, sendKey, pressPaste } = useSimulatorSocket(wsUrl);
   const copy = useRpc(copyToSimulator);
   const [keyboard, setKeyboard] = useState(false);
@@ -61,7 +61,7 @@ function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl, shown }: { theme
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ flex: 1, minHeight: 0, margin: SPACE.sm }}>
         {/* 다시 볼 때 serve-sim 을 새로 띄우지 않으려고 켜 둔다. 스트림을 받는 쪽이 없으면 serve-sim CPU 는 1% 안팎이었다(실측). */}
-        {shown ? <StreamImage src={streamUrl} onTouch={sendTouch} onKey={sendKey} onPaste={paste} onKeyboardChange={setKeyboard} /> : null}
+        {shown ? <StreamView mjpegUrl={streamUrl} avccUrl={avccUrl} onTouch={sendTouch} onKey={sendKey} onPaste={paste} onKeyboardChange={setKeyboard} /> : null}
       </View>
       <View
         style={{

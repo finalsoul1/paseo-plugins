@@ -7,7 +7,7 @@ export const panelStatusSchema = z.discriminatedUnion("state", [
   // simctl 의 Shutdown, Booting, Shutting Down 같은 값을 그대로 넘긴다.
   z.object({ state: z.literal("not-booted"), name: z.string(), simctlState: z.string() }),
   z.object({ state: z.literal("starting"), name: z.string() }),
-  z.object({ state: z.literal("streaming"), name: z.string(), udid: z.string(), streamUrl: z.string(), wsUrl: z.string() }),
+  z.object({ state: z.literal("streaming"), name: z.string(), udid: z.string(), streamUrl: z.string(), avccUrl: z.string(), wsUrl: z.string() }),
   z.object({ state: z.literal("error"), name: z.string().nullable(), message: z.string() }),
 ]);
 

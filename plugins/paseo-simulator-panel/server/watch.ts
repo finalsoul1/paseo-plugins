@@ -50,7 +50,7 @@ export async function watchSimulator(
         const lease = await sessions.acquire(simulator.udid);
         const startedAt = Date.now();
         try {
-          await send({ state: "streaming", name, udid: simulator.udid, streamUrl: lease.streamUrl, wsUrl: lease.wsUrl });
+          await send({ state: "streaming", name, udid: simulator.udid, streamUrl: lease.streamUrl, avccUrl: lease.avccUrl, wsUrl: lease.wsUrl });
           await Promise.race([lease.ended, untilAborted(signal)]);
         } finally {
           lease.release();
