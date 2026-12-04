@@ -1,7 +1,9 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { markOpened, watchAutoOpen } from "./server/auto-open";
 import { killOrphans } from "./server/serve-sim";
 import { SessionManager } from "./server/sessions";
 import { watchSimulator as watch } from "./server/watch";
+import { autoOpenTargets, markAutoOpened } from "./shared/auto-open";
 import { watchSimulator } from "./shared/panel";
 
 export default function contribute(server: PluginServerContext) {
@@ -11,6 +13,13 @@ export default function contribute(server: PluginServerContext) {
   server.handle(watchSimulator, async ({ directory }, { push, signal }) => {
     await cleaned;
     await watch(sessions, directory, push, signal);
+  });
+  server.handle(autoOpenTargets, async (_input, { paseo, push, signal }) => {
+    await watchAutoOpen(paseo, push, signal);
+  });
+  server.handle(markAutoOpened, async ({ workspaceId }) => {
+    await markOpened(workspaceId);
+    return {};
   });
   return () => sessions.stopAll();
 }

@@ -18,6 +18,11 @@ export async function findSimulator(name: string): Promise<Simulator | null> {
   return matches.find((device) => device.state === "Booted") ?? matches[0] ?? null;
 }
 
+export async function bootedNames(): Promise<Set<string>> {
+  const devices = await listSimulators(true);
+  return new Set(devices.filter((device) => device.state === "Booted").map((device) => device.name));
+}
+
 export async function isBooted(udid: string): Promise<boolean> {
   return (await listSimulators(true)).some((device) => device.udid === udid && device.state === "Booted");
 }
