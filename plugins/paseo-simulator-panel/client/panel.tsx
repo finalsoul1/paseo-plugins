@@ -18,14 +18,14 @@ export function SimulatorPanel({ theme, workspaceId }: PluginWorkspacePanelProps
     <View ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       {!directory ? (
         <Message theme={theme} text="워크스페이스 정보를 불러오는 중입니다." />
-      ) : shown ? (
-        <SimulatorStatus theme={theme} directory={directory} />
-      ) : null}
+      ) : (
+        <SimulatorStatus theme={theme} directory={directory} shown={shown} />
+      )}
     </View>
   );
 }
 
-function SimulatorStatus({ theme, directory }: { theme: PluginTheme; directory: string }) {
+function SimulatorStatus({ theme, directory, shown }: { theme: PluginTheme; directory: string; shown: boolean }) {
   const [status, setStatus] = useState<PanelStatus | null>(null);
   const subscription = useSubscription(watchSimulator, { directory }, setStatus);
 
@@ -43,11 +43,11 @@ function SimulatorStatus({ theme, directory }: { theme: PluginTheme; directory: 
     case "error":
       return <Message theme={theme} text={`화면을 받아 오지 못했습니다: ${status.message}`} />;
     case "streaming":
-      return <SimulatorScreen theme={theme} name={status.name} udid={status.udid} streamUrl={status.streamUrl} wsUrl={status.wsUrl} />;
+      return <SimulatorScreen theme={theme} name={status.name} udid={status.udid} streamUrl={status.streamUrl} wsUrl={status.wsUrl} shown={shown} />;
   }
 }
 
-function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl }: { theme: PluginTheme; name: string; udid: string; streamUrl: string; wsUrl: string }) {
+function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl, shown }: { theme: PluginTheme; name: string; udid: string; streamUrl: string; wsUrl: string; shown: boolean }) {
   const { connected, sendTouch, pressButton, sendKey, pressPaste } = useSimulatorSocket(wsUrl);
   const copy = useRpc(copyToSimulator);
   const [keyboard, setKeyboard] = useState(false);
@@ -60,7 +60,8 @@ function SimulatorScreen({ theme, name, udid, streamUrl, wsUrl }: { theme: Plugi
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ flex: 1, minHeight: 0, margin: SPACE.sm }}>
-        <StreamImage src={streamUrl} onTouch={sendTouch} onKey={sendKey} onPaste={paste} onKeyboardChange={setKeyboard} />
+        {/* 다시 볼 때 serve-sim 을 새로 띄우지 않으려고 켜 둔다. 스트림을 받는 쪽이 없으면 serve-sim CPU 는 1% 안팎이었다(실측). */}
+        {shown ? <StreamImage src={streamUrl} onTouch={sendTouch} onKey={sendKey} onPaste={paste} onKeyboardChange={setKeyboard} /> : null}
       </View>
       <View
         style={{

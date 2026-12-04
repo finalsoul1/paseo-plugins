@@ -161,8 +161,8 @@ declare const document: { visibilityState: string };
 
 const SHOWN_CHECK_MS = 1_000;
 
-// Paseo 는 화면에서 벗어난 워크스페이스와 뒤에 있는 탭의 패널을 언마운트하지 않는다. serve-sim 을 보이는 동안만
-// 띄우려고, 패널이 실제로 그려져 있고 창이 숨겨지지 않았는지 주기적으로 확인한다.
+// Paseo 는 화면에서 벗어난 워크스페이스와 뒤에 있는 탭의 패널을 언마운트하지 않는다. 화면 스트림을 보이는 동안만
+// 받으려고, 패널이 실제로 그려져 있고 창이 숨겨지지 않았는지 주기적으로 확인한다.
 export function useShown(node: { current: unknown }): boolean {
   const [shown, setShown] = useState(Platform.OS !== "web");
   useEffect(() => {
