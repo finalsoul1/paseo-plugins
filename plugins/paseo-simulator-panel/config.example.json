@@ -1,4 +1,5 @@
 {
   "namePrefix": "APP-",
-  "hideSimulatorApp": false
+  "hideSimulatorApp": false,
+  "workspaceMapFile": "~/.config/my-sim-script/workspaces.json"
 }

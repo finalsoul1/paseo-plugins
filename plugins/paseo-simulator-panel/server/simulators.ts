@@ -12,15 +12,17 @@ async function listSimulators(bootedOnly: boolean): Promise<Simulator[]> {
   return Object.values((JSON.parse(stdout) as { devices: Record<string, Simulator[]> }).devices).flat();
 }
 
-export async function findSimulator(name: string): Promise<Simulator | null> {
-  const matches = (await listSimulators(false)).filter((device) => device.name === name);
-  // 같은 이름이 런타임마다 있을 수 있다. 켜진 것을 고른다.
-  return matches.find((device) => device.state === "Booted") ?? matches[0] ?? null;
+export async function allSimulators(): Promise<Simulator[]> {
+  return listSimulators(false);
 }
 
-export async function bootedNames(): Promise<Set<string>> {
-  const devices = await listSimulators(true);
-  return new Set(devices.filter((device) => device.state === "Booted").map((device) => device.name));
+// 이름은 사람이 바꿀 수 있어서, 기록된 UDID 가 아직 있으면 그것을 우선한다.
+export function pickSimulator(devices: Simulator[], udid: string | undefined, name: string): Simulator | null {
+  const mapped = udid ? devices.find((device) => device.udid === udid) : undefined;
+  if (mapped) return mapped;
+  const matches = devices.filter((device) => device.name === name);
+  // 같은 이름이 런타임마다 있을 수 있다. 켜진 것을 고른다.
+  return matches.find((device) => device.state === "Booted") ?? matches[0] ?? null;
 }
 
 export async function isBooted(udid: string): Promise<boolean> {

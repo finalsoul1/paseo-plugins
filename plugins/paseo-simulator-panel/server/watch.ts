@@ -1,8 +1,8 @@
 import type { PanelStatus } from "../shared/panel";
-import { CONFIG_PATH, loadConfig } from "./config";
+import { CONFIG_PATH, loadConfig, loadWorkspaceMap, normalizeDirectory } from "./config";
 import type { SessionManager } from "./sessions";
 import { prepareSimulatorApp } from "./simulator-app";
-import { findSimulator, worktreeName } from "./simulators";
+import { allSimulators, pickSimulator, worktreeName } from "./simulators";
 import { sleep } from "./sleep";
 
 // 꺼진 시뮬레이터를 켜면 패널이 따라오도록 다시 확인하는 간격
@@ -37,9 +37,12 @@ export async function watchSimulator(
       await sleep(POLL_MS, signal);
       continue;
     }
-    const name = `${config.namePrefix}${worktreeName(directory)}`;
+    const expectedName = `${config.namePrefix}${worktreeName(directory)}`;
+    let name = expectedName;
     try {
-      const simulator = await findSimulator(name);
+      const udid = (await loadWorkspaceMap(config)).get(normalizeDirectory(directory));
+      const simulator = pickSimulator(await allSimulators(), udid, expectedName);
+      name = simulator?.name ?? expectedName;
       if (!simulator) {
         await send({ state: "not-found", name });
       } else if (simulator.state !== "Booted") {

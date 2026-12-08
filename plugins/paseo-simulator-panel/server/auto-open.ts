@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CACHE_DIR, loadConfig } from "./config";
-import { bootedNames, worktreeName } from "./simulators";
+import { CACHE_DIR, loadConfig, loadWorkspaceMap, normalizeDirectory } from "./config";
+import { allSimulators, pickSimulator, worktreeName } from "./simulators";
 import { sleep } from "./sleep";
 
 const POLL_MS = 5_000;
@@ -59,12 +59,15 @@ async function listWorkspaces(paseo: WorkspaceLister) {
 async function findTargets(paseo: WorkspaceLister): Promise<string[]> {
   const config = await loadConfig();
   if (!config) return [];
-  const names = await bootedNames();
-  const worktrees = new Set([...names].filter((name) => name.startsWith(config.namePrefix)).map((name) => name.slice(config.namePrefix.length)));
-  if (worktrees.size === 0) return [];
+  const devices = await allSimulators();
+  if (!devices.some((device) => device.state === "Booted")) return [];
+  const map = await loadWorkspaceMap(config);
+  // 패널과 같은 기기를 골라야, 열어 둔 탭이 「꺼져 있음」을 보여 주는 일이 없다.
+  const hasBootedSimulator = (directory: string) =>
+    pickSimulator(devices, map.get(normalizeDirectory(directory)), `${config.namePrefix}${worktreeName(directory)}`)?.state === "Booted";
   const ids = await readOpened();
   return (await listWorkspaces(paseo))
-    .filter((workspace) => !ids.has(workspace.id) && worktrees.has(worktreeName(workspace.workspaceDirectory)))
+    .filter((workspace) => !ids.has(workspace.id) && hasBootedSimulator(workspace.workspaceDirectory))
     .map((workspace) => workspace.id);
 }
 

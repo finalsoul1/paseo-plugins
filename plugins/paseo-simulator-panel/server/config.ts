@@ -10,7 +10,10 @@ export const CACHE_DIR = join(homedir(), ".cache", "paseo-simulator-panel");
 const ConfigSchema = z.object({
   namePrefix: z.string().min(1),
   hideSimulatorApp: z.boolean().optional(),
+  workspaceMapFile: z.string().min(1).optional(),
 });
+
+const WorkspaceMapSchema = z.record(z.string(), z.string());
 
 export type PanelConfig = z.infer<typeof ConfigSchema>;
 
@@ -31,4 +34,33 @@ export async function loadConfig(): Promise<PanelConfig | null> {
     return null;
   }
   return parsed.data;
+}
+
+function expandHome(path: string): string {
+  return path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
+}
+
+export function normalizeDirectory(directory: string): string {
+  return directory.replace(/\/+$/, "");
+}
+
+// 파일이 없거나 깨졌으면 빈 매핑을 돌려줘 이름 규칙으로 찾게 한다.
+export async function loadWorkspaceMap(config: PanelConfig): Promise<Map<string, string>> {
+  if (!config.workspaceMapFile) return new Map();
+  const path = expandHome(config.workspaceMapFile);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.error(`[simulator-panel] ${path} 읽기 실패: ${String(error)}`);
+    }
+    return new Map();
+  }
+  const parsed = WorkspaceMapSchema.safeParse(raw);
+  if (!parsed.success) {
+    console.error(`[simulator-panel] ${path} 형식 오류: ${parsed.error.message}`);
+    return new Map();
+  }
+  return new Map(Object.entries(parsed.data).map(([directory, udid]) => [normalizeDirectory(directory), udid]));
 }
