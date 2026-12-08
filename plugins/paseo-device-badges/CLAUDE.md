@@ -5,8 +5,8 @@
 ## 구조
 
 - `server/devices.ts`: `simctl`·`PlistBuddy`·`adb`·`lsof`를 실행해 상태를 모은다.
-- `server/config.ts`: `~/.config/paseo-device-badges/config.json`에서 시뮬레이터 이름 접두사·번들 ID·포트 키·로컬 개발 모드 키를 읽는다. 형식은 `config.example.json`에 있다.
-- `client/badges.tsx`: 워크스페이스 `directory`와 서버 결과를 맞춰 행 배지를 그린다.
+- `server/config.ts`: `~/.config/paseo-device-badges/config.json`에서 번들 ID·포트 키·로컬 개발 모드 키를 읽는다. 형식은 `config.example.json`에 있다. 워크스페이스의 시뮬레이터를 고르는 설정과 규칙은 `packages/paseo-sim-mapping`에 있고 시뮬레이터 패널과 같이 쓴다.
+- `client/badges.tsx`: 시뮬레이터는 `resolveSimulator`로, adb는 사용 기록의 워크스페이스 id나 LISTEN 중인 서버의 cwd로 워크스페이스를 정해 행 배지를 그린다.
 - `client/devices-sidebar.tsx`: 사이드바 헤더의 안드로이드 기기 줄과 팝오버.
 - `client/status.ts`: 상태 query와 경로·시각 도우미.
 - adb 사용 기록은 `~/.claude/hooks/adb-usage-record.sh`·`.py`(저장소 밖, 전역 PostToolUse 훅)가 `~/.cache/paseo-device-badges/adb-usage.json`에 쓴다. 형식을 바꾸면 훅과 `server/devices.ts`의 `UsageSchema`를 같이 고친다.

@@ -11,9 +11,9 @@ export default function contribute(server: PluginServerContext) {
   const sessions = new SessionManager();
   const cleaned = killOrphans();
 
-  server.handle(watchSimulator, async ({ directory }, { push, signal }) => {
+  server.handle(watchSimulator, async (workspace, { push, signal }) => {
     await cleaned;
-    await watch(sessions, directory, push, signal);
+    await watch(sessions, workspace, push, signal);
   });
   server.handle(autoOpenTargets, async (_input, { paseo, push, signal }) => {
     await watchAutoOpen(paseo, push, signal);

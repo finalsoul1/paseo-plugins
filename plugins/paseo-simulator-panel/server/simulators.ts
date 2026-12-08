@@ -1,36 +1,8 @@
-import { execCommand, spawnProcess } from "@getpaseo/plugin/server";
-
-export interface Simulator {
-  udid: string;
-  name: string;
-  state: string;
-}
-
-async function listSimulators(bootedOnly: boolean): Promise<Simulator[]> {
-  const args = ["simctl", "list", "devices", ...(bootedOnly ? ["booted"] : []), "-j"];
-  const { stdout } = await execCommand("xcrun", args, { timeout: 10_000 });
-  return Object.values((JSON.parse(stdout) as { devices: Record<string, Simulator[]> }).devices).flat();
-}
-
-export async function allSimulators(): Promise<Simulator[]> {
-  return listSimulators(false);
-}
-
-// 이름은 사람이 바꿀 수 있어서, 기록된 UDID 가 아직 있으면 그것을 우선한다.
-export function pickSimulator(devices: Simulator[], udid: string | undefined, name: string): Simulator | null {
-  const mapped = udid ? devices.find((device) => device.udid === udid) : undefined;
-  if (mapped) return mapped;
-  const matches = devices.filter((device) => device.name === name);
-  // 같은 이름이 런타임마다 있을 수 있다. 켜진 것을 고른다.
-  return matches.find((device) => device.state === "Booted") ?? matches[0] ?? null;
-}
+import { spawnProcess } from "@getpaseo/plugin/server";
+import { listSimulators } from "paseo-sim-mapping/server";
 
 export async function isBooted(udid: string): Promise<boolean> {
-  return (await listSimulators(true)).some((device) => device.udid === udid && device.state === "Booted");
-}
-
-export function worktreeName(directory: string): string {
-  return directory.replace(/\/+$/, "").split("/").pop() ?? "";
+  return (await listSimulators({ bootedOnly: true })).some((device) => device.udid === udid && device.state === "Booted");
 }
 
 const PBCOPY_TIMEOUT_MS = 10_000;

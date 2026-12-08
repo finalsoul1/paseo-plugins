@@ -1,0 +1,14 @@
+{
+  "name": "paseo-sim-mapping",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./shared": "./src/shared.ts",
+    "./server": "./src/server/index.ts"
+  },
+  "peerDependencies": {
+    "@getpaseo/plugin": "*",
+    "zod": "*"
+  }
+}

@@ -9,7 +9,6 @@ export const CONFIG_PATH = join(homedir(), ".config", "paseo-device-badges", "co
 export const ADB_USAGE_PATH = join(homedir(), ".cache", "paseo-device-badges", "adb-usage.json");
 
 const SimulatorConfigSchema = z.object({
-  namePrefix: z.string().min(1),
   bundleId: z.string().min(1),
   portPrefKey: z.string().min(1),
   localDevPrefKey: z.string().min(1).optional(),

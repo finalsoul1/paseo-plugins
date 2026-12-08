@@ -5,15 +5,20 @@ export const deviceStatusRpc = defineRpc({
   name: "device-badges.status",
   input: z.object({}),
   output: z.object({
+    // 워크스페이스별 판정(resolveSimulator)은 클라이언트가 행마다 한다. 꺼진 기기도 보내야 패널과 같은 기기를 고른다.
     simulators: z.array(
       z.object({
-        worktreeName: z.string(),
+        udid: z.string(),
+        name: z.string(),
+        state: z.string(),
+        // 켜진 기기만 읽는다. null: 꺼졌거나, 설정에 키가 없거나, 값을 읽지 못함
         port: z.number().nullable(),
-        // null: 설정에 키가 없거나 값을 읽지 못함
         localDev: z.boolean().nullable(),
         listening: z.boolean(),
       }),
     ),
+    // null: 공통 설정이나 배지 설정이 없어 시뮬레이터 배지를 표시하지 않는다.
+    simulatorMapping: z.object({ namePrefix: z.string(), map: z.record(z.string(), z.string()) }).nullable(),
     adbDevices: z.array(
       z.object({
         serial: z.string(),

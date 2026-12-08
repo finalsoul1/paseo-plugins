@@ -1,6 +1,7 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { type PluginWorkspaceRowBadgeItemProps, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
 import { WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
+import { resolveSimulator } from "paseo-sim-mapping/shared";
 import { contains, RECENT_USE_MS, trimSlash, usedBy, useDeviceStatus, useNow } from "./status";
 
 // directory 종류는 프로젝트 폴더를 모아 둔 상위 폴더인 경우가 많아, 그 아래 모든 dev 서버를 가져가지 않게 뺀다.
@@ -10,15 +11,15 @@ function isCheckout(workspace: Pick<PluginWorkspaceSnapshot, "kind">) {
 
 export function SimulatorBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
   const status = useDeviceStatus();
-  // 시뮬레이터 이름은 폴더 이름에서 오므로, 같은 폴더를 공유하는 directory 워크스페이스 중 어느 것이 띄웠는지 알 수 없다.
-  const directory = useWorkspace(workspaceId, (workspace) =>
-    isCheckout(workspace) ? trimSlash(workspace.directory) : null,
+  const workspace = useWorkspace(
+    workspaceId,
+    ({ kind, directory }) => ({ id: workspaceId, kind, directory }),
   );
-  if (!status || !directory) return null;
+  const mapping = status?.simulatorMapping;
+  if (!status || !mapping || !workspace) return null;
 
-  const name = directory.split("/").pop();
-  const simulator = status.simulators.find((item) => item.worktreeName === name);
-  if (!simulator) return null;
+  const simulator = resolveSimulator(workspace, status.simulators, mapping.map, mapping.namePrefix);
+  if (!simulator || simulator.state !== "Booted") return null;
 
   // 로컬 개발 모드가 꺼져 있으면 앱은 원격 서버를 보므로, 남아 있는 포트 값은 의미가 없다.
   if (simulator.localDev === false) {

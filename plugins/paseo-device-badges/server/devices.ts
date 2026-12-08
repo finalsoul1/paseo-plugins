@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { execCommand } from "@getpaseo/plugin/server";
+import { listSimulators, loadSimMappingConfig, loadSimulatorMap } from "paseo-sim-mapping/server";
+import type { Simulator } from "paseo-sim-mapping/shared";
 import { z } from "zod";
 import type { AdbDevice, DeviceStatus } from "../shared/status";
 import { ADB_USAGE_PATH, type SimulatorConfig } from "./config";
@@ -28,32 +30,18 @@ async function processCwd(pid: string): Promise<string | null> {
   return line ? line.slice(1) : null;
 }
 
-interface SimctlDevice {
-  udid: string;
-  name: string;
-  state: string;
-}
-
 async function readSimulators(config: SimulatorConfig): Promise<DeviceStatus["simulators"]> {
-  const json = await run("xcrun", ["simctl", "list", "devices", "booted", "-j"]);
-  let runtimes: Record<string, SimctlDevice[]>;
+  let devices: Simulator[];
   try {
-    runtimes = (JSON.parse(json ?? "") as { devices: Record<string, SimctlDevice[]> }).devices;
+    devices = await listSimulators();
   } catch {
     return [];
   }
-  const devices = Object.values(runtimes)
-    .flat()
-    .filter((device) => device.state === "Booted" && device.name.startsWith(config.namePrefix));
-
   return Promise.all(
-    devices.map(async (device) => {
-      const prefs = await readSimulatorPrefs(device.udid, config);
-      return {
-        worktreeName: device.name.slice(config.namePrefix.length),
-        ...prefs,
-        listening: prefs.port !== null && (await listenerPids(prefs.port)).length > 0,
-      };
+    devices.map(async ({ udid, name, state }) => {
+      if (state !== "Booted") return { udid, name, state, port: null, localDev: null, listening: false };
+      const prefs = await readSimulatorPrefs(udid, config);
+      return { udid, name, state, ...prefs, listening: prefs.port !== null && (await listenerPids(prefs.port)).length > 0 };
     }),
   );
 }
@@ -142,11 +130,18 @@ async function readListeners(macPorts: number[]): Promise<DeviceStatus["listener
   return listeners.flat();
 }
 
+async function readSimulatorMapping(): Promise<DeviceStatus["simulatorMapping"]> {
+  const config = await loadSimMappingConfig("device-badges");
+  if (!config) return null;
+  return { namePrefix: config.namePrefix, map: await loadSimulatorMap(config, "device-badges") };
+}
+
 export async function readDeviceStatus(simulator: SimulatorConfig | null): Promise<DeviceStatus> {
+  const simulatorMapping = simulator ? await readSimulatorMapping() : null;
   const [simulators, adbDevices] = await Promise.all([
-    simulator ? readSimulators(simulator) : [],
+    simulator && simulatorMapping ? readSimulators(simulator) : [],
     readAdbDevices(),
   ]);
   const macPorts = new Set(adbDevices.flatMap((device) => device.reverses.map(({ macPort }) => macPort)));
-  return { simulators, adbDevices, listeners: await readListeners([...macPorts]) };
+  return { simulators, simulatorMapping, adbDevices, listeners: await readListeners([...macPorts]) };
 }

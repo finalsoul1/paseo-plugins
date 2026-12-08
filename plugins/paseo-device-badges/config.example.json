@@ -1,6 +1,5 @@
 {
   "simulator": {
-    "namePrefix": "APP-",
     "bundleId": "com.example.app",
     "portPrefKey": "devServerPort",
     "localDevPrefKey": "useLocalDevServer"

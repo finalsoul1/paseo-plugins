@@ -3,12 +3,12 @@ import { type PluginWorkspacePanelProps, useRpc, useSubscription, useWorkspace }
 import { Button, LoadingText, SPACE } from "paseo-ui-kit";
 import { useRef, useState, type ReactNode } from "react";
 import { Platform, Text, View } from "react-native";
-import { copyToSimulator, type PanelStatus, watchSimulator } from "../shared/panel";
+import { copyToSimulator, type PanelStatus, type WatchInput, watchSimulator } from "../shared/panel";
 import { useSimulatorSocket } from "./socket";
 import { StreamView, useShown } from "./web";
 
 export function SimulatorPanel({ theme, workspaceId }: PluginWorkspacePanelProps) {
-  const directory = useWorkspace(workspaceId, (workspace) => workspace.directory);
+  const workspace = useWorkspace(workspaceId, ({ kind, directory }) => ({ id: workspaceId, kind, directory }));
   const root = useRef<View>(null);
   const shown = useShown(root);
   if (Platform.OS !== "web") {
@@ -16,18 +16,18 @@ export function SimulatorPanel({ theme, workspaceId }: PluginWorkspacePanelProps
   }
   return (
     <View ref={root} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
-      {!directory ? (
+      {!workspace ? (
         <Message theme={theme} text="워크스페이스 정보를 불러오는 중입니다." />
       ) : (
-        <SimulatorStatus theme={theme} directory={directory} shown={shown} />
+        <SimulatorStatus theme={theme} workspace={workspace} shown={shown} />
       )}
     </View>
   );
 }
 
-function SimulatorStatus({ theme, directory, shown }: { theme: PluginTheme; directory: string; shown: boolean }) {
+function SimulatorStatus({ theme, workspace, shown }: { theme: PluginTheme; workspace: WatchInput; shown: boolean }) {
   const [status, setStatus] = useState<PanelStatus | null>(null);
-  const subscription = useSubscription(watchSimulator, { directory }, setStatus);
+  const subscription = useSubscription(watchSimulator, workspace, setStatus);
 
   if (subscription.status === "error") return <Message theme={theme} text={`플러그인 서버에 연결하지 못했습니다: ${subscription.error.message}`} />;
   if (!status) return <Centered theme={theme}><LoadingText theme={theme} label="시뮬레이터를 찾는 중" /></Centered>;
@@ -35,7 +35,7 @@ function SimulatorStatus({ theme, directory, shown }: { theme: PluginTheme; dire
     case "no-config":
       return <Message theme={theme} text={`설정 파일이 없습니다: ${status.configPath}`} />;
     case "not-found":
-      return <Message theme={theme} text={`이 워크스페이스의 시뮬레이터(${status.name})가 없습니다.`} />;
+      return <Message theme={theme} text={status.name ? `이 워크스페이스의 시뮬레이터(${status.name})가 없습니다.` : "이 워크스페이스에 연결된 시뮬레이터가 없습니다."} />;
     case "not-booted":
       return <Message theme={theme} text={`${status.name} 시뮬레이터가 꺼져 있습니다(${status.simctlState}). 켜면 바로 보여 줍니다.`} />;
     case "starting":

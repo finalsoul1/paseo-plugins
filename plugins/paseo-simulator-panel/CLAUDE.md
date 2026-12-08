@@ -7,8 +7,8 @@ Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 
 - `server/serve-sim.ts`: serve-sim 설치(`~/.cache/paseo-simulator-panel/serve-sim-<버전>`), 실행, 준비 확인, 남은 프로세스 정리(pid 기록 파일).
 - `server/sessions.ts`: 시뮬레이터마다 serve-sim 하나를 패널들이 참조 수로 나눠 쓴다. 보는 패널이 없어지면 SIGTERM, 3초 뒤 SIGKILL. 끄는 중인 serve-sim이 끝나야 같은 시뮬레이터로 새로 띄운다.
 - `server/helper-proxy.ts`: serve-sim 중계. 입력 WebSocket은 Origin을 빼고 `/helper/<udid>/ws`로, H.264 스트림은 CORS 헤더를 붙여 `/helper/<udid>/stream.avcc`로 넘긴다.
-- `server/config.ts`: 설정과 워크트리 경로 -> UDID 매핑 파일(`workspaceMapFile`) 읽기. 둘 다 확인할 때마다 다시 읽는다.
-- `server/watch.ts`: 패널 구독(`simulator-panel.watch`) 처리. 매핑된 UDID를 먼저 찾고, 없으면 이름 규칙으로 찾는다. 시뮬레이터 상태를 보내고 꺼져 있으면 3초마다 다시 본다. serve-sim이 연달아 실패하면 간격을 최대 60초까지 늘린다.
+- `server/config.ts`: 패널 전용 설정(`hideSimulatorApp`) 읽기. 시뮬레이터를 찾는 설정·매핑 파일·판정 규칙은 `packages/paseo-sim-mapping`에 있고 기기 배지와 같이 쓴다. 판정 규칙을 고치면 두 플러그인을 모두 reload한다.
+- `server/watch.ts`: 패널 구독(`simulator-panel.watch`) 처리. `resolveSimulator`로 기기를 고른다. 시뮬레이터 상태를 보내고 꺼져 있으면 3초마다 다시 본다. serve-sim이 연달아 실패하면 간격을 최대 60초까지 늘린다.
 - `server/auto-open.ts`·`client/auto-open.ts`: 켜진 시뮬레이터가 있는 워크스페이스에 탭을 한 번 열고 Explorer를 펼친다. 연 워크스페이스는 `~/.cache/paseo-simulator-panel/auto-opened.json`에 기록한다.
 - `server/simulator-app.ts`: 스트림 시작 전에 Simulator.app을 창 없이 실행하고, `hideSimulatorApp`이면 숨긴다. 숨기기는 `NSRunningApplication.hide`(JXA)라 손쉬운 사용 권한이 필요 없다.
 - `client/panel.tsx`: 상태 구독(마운트돼 있는 동안 유지), 상태별 문구, 보일 때만 화면 스트림, 홈 버튼.

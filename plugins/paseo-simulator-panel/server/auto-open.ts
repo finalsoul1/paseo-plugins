@@ -1,17 +1,24 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CACHE_DIR, loadConfig, loadWorkspaceMap, normalizeDirectory } from "./config";
-import { allSimulators, pickSimulator, worktreeName } from "./simulators";
+import { resolveSimulator, type SimulatorWorkspace } from "paseo-sim-mapping/shared";
+import { listSimulators, loadSimMappingConfig, loadSimulatorMap } from "paseo-sim-mapping/server";
+import { CACHE_DIR } from "./config";
 import { sleep } from "./sleep";
 
 const POLL_MS = 5_000;
 // 사용자가 닫은 탭을 다시 열지 않으려고, 한 번 자동으로 연 워크스페이스를 기록한다.
 const OPENED_FILE = join(CACHE_DIR, "auto-opened.json");
 
+interface WorkspaceEntry {
+  id: string;
+  workspaceDirectory: string;
+  workspaceKind: SimulatorWorkspace["kind"];
+}
+
 interface WorkspaceLister {
   workspaces: {
     list(options?: { page?: { limit: number; cursor?: string } }): Promise<{
-      entries: readonly { id: string; workspaceDirectory: string }[];
+      entries: readonly WorkspaceEntry[];
       pageInfo: { nextCursor: string | null; hasMore: boolean };
     }>;
   };
@@ -46,7 +53,7 @@ export function markOpened(workspaceId: string): Promise<void> {
 }
 
 async function listWorkspaces(paseo: WorkspaceLister) {
-  const entries: { id: string; workspaceDirectory: string }[] = [];
+  const entries: WorkspaceEntry[] = [];
   let cursor: string | undefined;
   do {
     const result = await paseo.workspaces.list({ page: { limit: 200, cursor } });
@@ -57,17 +64,22 @@ async function listWorkspaces(paseo: WorkspaceLister) {
 }
 
 async function findTargets(paseo: WorkspaceLister): Promise<string[]> {
-  const config = await loadConfig();
+  const config = await loadSimMappingConfig("simulator-panel");
   if (!config) return [];
-  const devices = await allSimulators();
+  const devices = await listSimulators();
   if (!devices.some((device) => device.state === "Booted")) return [];
-  const map = await loadWorkspaceMap(config);
+  const map = await loadSimulatorMap(config, "simulator-panel");
   // 패널과 같은 기기를 골라야, 열어 둔 탭이 「꺼져 있음」을 보여 주는 일이 없다.
-  const hasBootedSimulator = (directory: string) =>
-    pickSimulator(devices, map.get(normalizeDirectory(directory)), `${config.namePrefix}${worktreeName(directory)}`)?.state === "Booted";
+  const hasBootedSimulator = (entry: WorkspaceEntry) =>
+    resolveSimulator(
+      { id: entry.id, kind: entry.workspaceKind, directory: entry.workspaceDirectory },
+      devices,
+      map,
+      config.namePrefix,
+    )?.state === "Booted";
   const ids = await readOpened();
   return (await listWorkspaces(paseo))
-    .filter((workspace) => !ids.has(workspace.id) && hasBootedSimulator(workspace.workspaceDirectory))
+    .filter((workspace) => !ids.has(workspace.id) && hasBootedSimulator(workspace))
     .map((workspace) => workspace.id);
 }
 

@@ -1,8 +1,9 @@
 import type { PanelStatus } from "../shared/panel";
-import { CONFIG_PATH, loadConfig, loadWorkspaceMap, normalizeDirectory } from "./config";
+import { legacyName, resolveSimulator, type SimulatorWorkspace } from "paseo-sim-mapping/shared";
+import { listSimulators, loadSimMappingConfig, loadSimulatorMap, SIM_MAPPING_CONFIG_PATH } from "paseo-sim-mapping/server";
+import { loadPanelConfig } from "./config";
 import type { SessionManager } from "./sessions";
 import { prepareSimulatorApp } from "./simulator-app";
-import { allSimulators, pickSimulator, worktreeName } from "./simulators";
 import { sleep } from "./sleep";
 
 // 꺼진 시뮬레이터를 켜면 패널이 따라오도록 다시 확인하는 간격
@@ -17,7 +18,7 @@ function untilAborted(signal: AbortSignal): Promise<void> {
 
 export async function watchSimulator(
   sessions: SessionManager,
-  directory: string,
+  workspace: SimulatorWorkspace,
   push: (status: PanelStatus) => Promise<void>,
   signal: AbortSignal,
 ): Promise<void> {
@@ -31,29 +32,28 @@ export async function watchSimulator(
 
   let failures = 0;
   while (!signal.aborted) {
-    const config = await loadConfig();
+    const config = await loadSimMappingConfig("simulator-panel");
     if (!config) {
-      await send({ state: "no-config", configPath: CONFIG_PATH });
+      await send({ state: "no-config", configPath: SIM_MAPPING_CONFIG_PATH });
       await sleep(POLL_MS, signal);
       continue;
     }
-    const expectedName = `${config.namePrefix}${worktreeName(directory)}`;
-    let name = expectedName;
+    let name = legacyName(workspace, config.namePrefix);
     try {
-      const udid = (await loadWorkspaceMap(config)).get(normalizeDirectory(directory));
-      const simulator = pickSimulator(await allSimulators(), udid, expectedName);
-      name = simulator?.name ?? expectedName;
+      const map = await loadSimulatorMap(config, "simulator-panel");
+      const simulator = resolveSimulator(workspace, await listSimulators(), map, config.namePrefix);
+      name = simulator?.name ?? name;
       if (!simulator) {
         await send({ state: "not-found", name });
       } else if (simulator.state !== "Booted") {
-        await send({ state: "not-booted", name, simctlState: simulator.state });
+        await send({ state: "not-booted", name: simulator.name, simctlState: simulator.state });
       } else {
-        await send({ state: "starting", name });
-        await prepareSimulatorApp(config.hideSimulatorApp === true);
+        await send({ state: "starting", name: simulator.name });
+        await prepareSimulatorApp((await loadPanelConfig()).hideSimulatorApp === true);
         const lease = await sessions.acquire(simulator.udid);
         const startedAt = Date.now();
         try {
-          await send({ state: "streaming", name, udid: simulator.udid, streamUrl: lease.streamUrl, avccUrl: lease.avccUrl, wsUrl: lease.wsUrl });
+          await send({ state: "streaming", name: simulator.name, udid: simulator.udid, streamUrl: lease.streamUrl, avccUrl: lease.avccUrl, wsUrl: lease.wsUrl });
           await Promise.race([lease.ended, untilAborted(signal)]);
         } finally {
           lease.release();
