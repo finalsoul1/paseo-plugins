@@ -19,7 +19,8 @@ export const deviceStatusRpc = defineRpc({
         serial: z.string(),
         model: z.string().nullable(),
         reverses: z.array(z.object({ devicePort: z.number(), macPort: z.number() })),
-        lastUse: z.object({ cwd: z.string(), at: z.number() }).nullable(),
+        // workspaceId 는 옛 기록에는 없다.
+        lastUse: z.object({ cwd: z.string(), at: z.number(), workspaceId: z.string().optional() }).nullable(),
       }),
     ),
     // adb reverse 의 Mac 포트를 LISTEN 중인 프로세스의 cwd

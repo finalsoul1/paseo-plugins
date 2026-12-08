@@ -84,7 +84,7 @@ async function findAdb(): Promise<string | null> {
   return null;
 }
 
-const UsageSchema = z.record(z.string(), z.object({ cwd: z.string(), at: z.number() }));
+const UsageSchema = z.record(z.string(), z.object({ cwd: z.string(), at: z.number(), workspaceId: z.string().optional() }));
 
 async function readAdbUsage(): Promise<z.infer<typeof UsageSchema>> {
   try {

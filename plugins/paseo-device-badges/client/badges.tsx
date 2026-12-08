@@ -1,7 +1,7 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { type PluginWorkspaceRowBadgeItemProps, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
 import { WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
-import { contains, RECENT_USE_MS, trimSlash, useDeviceStatus, useNow } from "./status";
+import { contains, RECENT_USE_MS, trimSlash, usedBy, useDeviceStatus, useNow } from "./status";
 
 // directory 종류는 프로젝트 폴더를 모아 둔 상위 폴더인 경우가 많아, 그 아래 모든 dev 서버를 가져가지 않게 뺀다.
 function isCheckout(workspace: Pick<PluginWorkspaceSnapshot, "kind">) {
@@ -10,7 +10,10 @@ function isCheckout(workspace: Pick<PluginWorkspaceSnapshot, "kind">) {
 
 export function SimulatorBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
   const status = useDeviceStatus();
-  const directory = useWorkspace(workspaceId, (workspace) => trimSlash(workspace.directory));
+  // 시뮬레이터 이름은 폴더 이름에서 오므로, 같은 폴더를 공유하는 directory 워크스페이스 중 어느 것이 띄웠는지 알 수 없다.
+  const directory = useWorkspace(workspaceId, (workspace) =>
+    isCheckout(workspace) ? trimSlash(workspace.directory) : null,
+  );
   if (!status || !directory) return null;
 
   const name = directory.split("/").pop();
@@ -63,12 +66,9 @@ export function AdbBadge({ workspaceId }: PluginWorkspaceRowBadgeItemProps) {
   const ports = [...new Set(candidates.map(({ macPort }) => macPort))]
     .filter((port) => !claimed.has(String(port)))
     .sort((a, b) => a - b);
-  // 훅이 세션의 프로젝트 폴더(= 워크스페이스 폴더)를 남기므로, 하위 경로가 아니라 같은 경로만 본다.
-  const recentlyUsed =
-    workspace !== null &&
-    (status?.adbDevices ?? []).some(
-      ({ lastUse }) => lastUse && trimSlash(lastUse.cwd) === workspace.directory && now - lastUse.at < RECENT_USE_MS,
-    );
+  const recentlyUsed = (status?.adbDevices ?? []).some(
+    ({ lastUse }) => lastUse && now - lastUse.at < RECENT_USE_MS && usedBy(lastUse, workspaceId, directory),
+  );
 
   if (ports.length > 0) {
     return (

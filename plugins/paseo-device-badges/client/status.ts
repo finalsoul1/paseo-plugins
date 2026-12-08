@@ -37,6 +37,13 @@ export function contains(directory: string, path: string) {
   return path === directory || path.startsWith(`${directory}/`);
 }
 
+// 기록에 workspaceId 가 있으면 그것으로만 비교한다. local 워크스페이스는 여러 개가 같은 폴더를 쓴다.
+export function usedBy(lastUse: { cwd: string; workspaceId?: string }, workspaceId: string, directory: string | null) {
+  if (lastUse.workspaceId) return lastUse.workspaceId === workspaceId;
+  // 훅이 세션의 프로젝트 폴더(= 워크스페이스 폴더)를 남기므로, 하위 경로가 아니라 같은 경로만 본다.
+  return directory !== null && trimSlash(lastUse.cwd) === directory;
+}
+
 export function relativeTime(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "방금";

@@ -26,14 +26,18 @@ function truncate(text: string, maxWidth: number) {
   return `${chars.slice(0, end).join("")}…`;
 }
 
-function useWorkspaceTitle(cwd: string | null) {
-  const refs = useWorkspaces({ where: (workspace) => cwd !== null && trimSlash(workspace.directory) === cwd });
-  return useWorkspace(refs[0] ?? "", (workspace) => workspace.title ?? workspace.name);
+function useWorkspaceTitle(lastUse: AdbDevice["lastUse"]) {
+  const cwd = lastUse && !lastUse.workspaceId ? trimSlash(lastUse.cwd) : null;
+  // directory 종류는 여러 워크스페이스가 같은 폴더를 써서, 폴더만으로는 어느 것인지 정할 수 없다.
+  const refs = useWorkspaces({
+    where: (workspace) => cwd !== null && workspace.kind !== "directory" && trimSlash(workspace.directory) === cwd,
+  });
+  return useWorkspace(lastUse?.workspaceId ?? refs[0] ?? "", (workspace) => workspace.title ?? workspace.name);
 }
 
 function DeviceRow({ device, theme, now, onPress }: { device: AdbDevice; theme: PluginTheme; now: number; onPress: () => void }) {
   const cwd = device.lastUse ? trimSlash(device.lastUse.cwd) : null;
-  const title = useWorkspaceTitle(cwd);
+  const title = useWorkspaceTitle(device.lastUse);
   const owner = title ?? (cwd ? cwd.split("/").pop() : null);
   const recent = device.lastUse !== null && now - device.lastUse.at < RECENT_USE_MS;
   return (
@@ -56,7 +60,7 @@ function DeviceRow({ device, theme, now, onPress }: { device: AdbDevice; theme: 
 
 function DeviceDetail({ device, status, theme, now }: { device: AdbDevice; status: DeviceStatus; theme: PluginTheme; now: number }) {
   const cwd = device.lastUse ? trimSlash(device.lastUse.cwd) : null;
-  const title = useWorkspaceTitle(cwd);
+  const title = useWorkspaceTitle(device.lastUse);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
   const text = { color: theme.colors.foreground, fontSize: 13 };
   return (
