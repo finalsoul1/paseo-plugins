@@ -10,6 +10,7 @@
 | `plugins/paseo-html-viewer` | `.html`·`.htm` 파일을 렌더링하고 ⌘F로 문서 안을 찾는 파일 패널. Paseo 내장 HTML 뷰어에는 찾기 기능이 없다. |
 | `plugins/paseo-device-badges` | 워크스페이스 행에 iOS 시뮬레이터와 안드로이드 실기기(`adb reverse`)가 보는 dev 서버 포트를 배지로 보여 주고, 사이드바 헤더에 안드로이드 기기를 마지막으로 쓴 워크스페이스를 보여 준다. 시뮬레이터 배지는 `~/.config/paseo-device-badges/config.json` 설정이, 최근 사용 표시는 adb 사용을 기록하는 Claude Code 훅이 필요하다. |
 | `plugins/paseo-simulator-panel` | Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 화면을 실시간으로 띄우고 클릭·드래그·키보드로 조작한다. 켜진 시뮬레이터가 있는 워크스페이스에는 탭을 자동으로 연다. [serve-sim](https://github.com/EvanBacon/serve-sim)을 처음 쓸 때 설치해 탭이 열려 있는 동안 실행하고, `~/.config/paseo-simulator-panel/config.json`에 시뮬레이터 이름 접두사가 있어야 한다. Mac 데스크톱 앱 전용. |
+| `plugins/paseo-workspace-title` | 첫 응답이 끝나면 워크스페이스 제목을 대화 내용에 맞게 한국어로 다시 짓고, ⌘K 「워크스페이스 제목 갱신」으로 지금 워크스페이스의 제목을 다시 짓는다. 로그인된 `claude` CLI가 있어야 한다. |
 | `plugins/paseo-appearance` | `client/appearance.json`에 적어 둔 글꼴·크기 등 모양 설정을 앱 로드 시 맞춘다. 파일을 고치면 `paseo plugin reload paseo-appearance`로 반영한다. |
 | `packages/paseo-ui-kit` | 플러그인들이 같이 쓰는 client UI와 웹 단축키. 단독으로 설치하는 플러그인이 아니다. |
 | `packages/paseo-workspace-context` | 워크스페이스 대화에 나온 티켓·링크와 워크스페이스의 티켓을 Explorer 「참조」 패널에 모아 보여 주는 라이브러리. 검색과 처음 볼 때 열기를 포함한다. 참조 종류와 조회 방법은 쓰는 플러그인이 어댑터로 정한다. 단독으로 설치하는 플러그인이 아니다. |

@@ -1,0 +1,7 @@
+{
+  "id": "paseo-workspace-title",
+  "name": "워크스페이스 제목 갱신",
+  "requirements": {
+    "paseo": ">=0.20.0"
+  }
+}
