@@ -1,0 +1,8 @@
+{
+  "id": "paseo-aside",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.21.5"
+  },
+  "name": "Aside 연결"
+}
