@@ -1,0 +1,7 @@
+{
+  "id": "paseo-command-k-ime",
+  "name": "⌘K 한글 바로 검색",
+  "requirements": {
+    "paseo": ">=0.20.0"
+  }
+}
