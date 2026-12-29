@@ -354,6 +354,28 @@ function timeAgo(iso: string, now: number) {
   return `${Math.floor(days / 7)}w`
 }
 
+// 부모가 보관됐으면 스냅샷이 없어서 아무것도 그리지 않는다.
+function ParentName({
+  reference,
+  theme,
+  layout
+}: RowProps & { reference: WorkspaceRef }) {
+  const parent = useWorkspace(reference)
+  if (!parent) return null
+  const meta = metaText(theme, layout)
+  return (
+    <View
+      style={[styles.line, styles.branchName]}
+      accessibilityLabel={'상위 워크스페이스 ' + (parent.title || parent.name)}
+    >
+      <Icon name="CornerLeftUp" size={11} color={theme.colors.foregroundMuted} />
+      <Text numberOfLines={1} style={[meta, styles.shrink]}>
+        {parent.title || parent.name}
+      </Text>
+    </View>
+  )
+}
+
 function WorkspaceRow({
   reference,
   reorder,
@@ -383,7 +405,8 @@ function WorkspaceRow({
     workspace.diffStat && workspace.diffStat.additions + workspace.diffStat.deletions > 0
       ? workspace.diffStat
       : null
-  const hasDetails = !!workspace.branch || !!diff || workspace.labels.length > 0
+  const parent = workspace.parentWorkspace
+  const hasDetails = !!parent || !!workspace.branch || !!diff || workspace.labels.length > 0
   const meta = metaText(theme, layout)
   const rowPadding = layout.compact ? 40 : 12
 
@@ -442,6 +465,7 @@ function WorkspaceRow({
             </View>
             {hasDetails && (
               <View style={[styles.line, styles.details]}>
+                {parent && <ParentName reference={parent} theme={theme} layout={layout} />}
                 {!!workspace.branch && (
                   <View style={[styles.line, styles.branchName]}>
                     <Icon
