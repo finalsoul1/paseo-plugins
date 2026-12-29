@@ -1,4 +1,4 @@
-import type { PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Dimensions, Platform } from "react-native";
 import { claimAutoOpen, seedAutoOpen } from "../shared";
 
@@ -10,16 +10,13 @@ function explorerCoversChat(): boolean {
 }
 
 // 새 워크스페이스는 Explorer 가 접힌 채 만들어지고, Paseo 에는 이 기본값을 바꾸는 설정이 없다. 그래서 워크스페이스마다
-// 한 번 참조 탭(panelId)을 열어 둔다. 그 뒤로 닫거나 바꾸는 것은 건드리지 않고, 다시 여는 길로 헤더 버튼을 남긴다.
+// 한 번 참조 탭(panelId)을 열어 둔다. 그 뒤로 닫거나 바꾸는 것은 건드리지 않는다.
 export function contributeRefsAutoOpen(client: PluginClientContext, { panelId }: { panelId: string }): () => void {
   let stopped = false;
   let release: (() => unknown) | null = null;
   let opened: Set<string> | null = null;
-  const buttons = new Map<string, PluginButtonRegistration>();
+  const followed = new Set<string>();
   const waiting = new Map<string, () => void>();
-
-  const open = (workspaceId: string, intent: "reveal" | "background") =>
-    client.workspaceLayout(workspaceId).open({ panelId }, { placement: { type: "explorer" }, intent });
 
   const stopWaiting = (workspaceId: string) => {
     waiting.get(workspaceId)?.();
@@ -30,8 +27,9 @@ export function contributeRefsAutoOpen(client: PluginClientContext, { panelId }:
     const claimed = await client.rpc(claimAutoOpen, { workspaceId });
     if (!claimed.open || stopped) return;
     // 다른 플러그인이 먼저 Explorer 를 열었으면 그 탭을 가리지 않는다.
-    const { explorer } = client.workspaceLayout(workspaceId).get();
-    open(workspaceId, explorer.visible ? "background" : "reveal");
+    const layout = client.workspaceLayout(workspaceId);
+    const intent = layout.get().explorer.visible ? "background" : "reveal";
+    layout.open({ panelId }, { placement: { type: "explorer" }, intent });
   };
 
   const openWhenReady = (workspaceId: string) => {
@@ -50,28 +48,13 @@ export function contributeRefsAutoOpen(client: PluginClientContext, { panelId }:
 
   const follow = (workspace: { id: string; archivingAt: string | null }) => {
     if (stopped || workspace.archivingAt) return;
-    if (!buttons.has(workspace.id)) {
-      buttons.set(
-        workspace.id,
-        client.addHeaderButton({
-          id: "refs-auto-open",
-          workspaceId: workspace.id,
-          button: {
-            title: "참조 열기",
-            label: "참조",
-            icon: "Ticket",
-            behavior: { kind: "action", onPress: () => void open(workspace.id, "reveal") },
-          },
-        }),
-      );
-    }
+    followed.add(workspace.id);
     openWhenReady(workspace.id);
   };
 
   const unfollow = (workspaceId: string) => {
     stopWaiting(workspaceId);
-    buttons.get(workspaceId)?.remove();
-    buttons.delete(workspaceId);
+    followed.delete(workspaceId);
   };
 
   void (async () => {
@@ -97,7 +80,7 @@ export function contributeRefsAutoOpen(client: PluginClientContext, { panelId }:
     }
     const seeded = await client.rpc(seedAutoOpen, { workspaceIds });
     opened = new Set(seeded.opened);
-    if (!stopped) for (const workspaceId of buttons.keys()) openWhenReady(workspaceId);
+    if (!stopped) for (const workspaceId of followed) openWhenReady(workspaceId);
   })().catch((error: unknown) => {
     if (!stopped) console.error("refs auto-open observation failed", error);
   });
@@ -105,6 +88,6 @@ export function contributeRefsAutoOpen(client: PluginClientContext, { panelId }:
   return () => {
     stopped = true;
     void release?.();
-    for (const workspaceId of [...buttons.keys()]) unfollow(workspaceId);
+    for (const workspaceId of [...waiting.keys()]) stopWaiting(workspaceId);
   };
 }
