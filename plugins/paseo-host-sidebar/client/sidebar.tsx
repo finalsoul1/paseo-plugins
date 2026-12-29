@@ -38,7 +38,7 @@ import {
   type ProjectSort,
   type WorkspaceSort
 } from './arrangement'
-import { ActionPanel, RowButton, useArchive, type Panel } from './actions'
+import { ActionPanel, RowButton, useArchive, type Anchor, type Panel } from './actions'
 import { AgentLines, AgentSummary, useWorkspaceAgents } from './agents'
 import { DragList, type DragHandle } from './drag'
 import { DOT_SPACE, indicatorLabels, metaText, StatusDot, urgency } from './status'
@@ -351,9 +351,16 @@ function WorkspaceRow({
   const [panel, setPanel] = useState<Panel | null>(null)
   const archive = useArchive(reference, setPanel)
   const lineRef = useRef<View>(null)
-  const menuButton = useRef<View>(null)
   const openMenu = () => setPanel({ kind: 'menu' })
   useWebContextMenu(lineRef, !!workspace, openMenu)
+  // 보관 버튼처럼 메뉴를 거치지 않고 패널이 열려도 줄 옆에 붙도록, 패널이 열릴 때마다 줄 위치를 잰다.
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  useEffect(() => {
+    if (!panel) setAnchor(null)
+    else if (!anchor) {
+      lineRef.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))
+    }
+  }, [panel, anchor])
   if (!workspace) return null
 
   const { colors } = theme
@@ -475,7 +482,6 @@ function WorkspaceRow({
           icon="Ellipsis"
           label={title + ' 메뉴'}
           visible={hovered || layout.compact || !!panel}
-          buttonRef={menuButton}
           onFocusChange={(next) => setFocused(next ? 'button' : null)}
           onPress={() => setPanel(panel ? null : { kind: 'menu' })}
         />
@@ -487,7 +493,7 @@ function WorkspaceRow({
           size={32}
         />
       </View>
-      {panel && (
+      {panel && anchor && (
         <ActionPanel
           theme={theme}
           layout={layout}
@@ -495,11 +501,10 @@ function WorkspaceRow({
           workspace={workspace}
           agents={agents.agents}
           panel={panel}
-          indent={rowPadding + DOT_SPACE}
+          anchor={anchor}
           setPanel={setPanel}
           onArchive={() => archive.request(workspace)}
           onConfirm={(force) => void archive.run(force)}
-          menuButton={menuButton}
         />
       )}
       {agents.notable && (

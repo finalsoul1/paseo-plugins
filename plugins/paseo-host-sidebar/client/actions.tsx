@@ -7,12 +7,25 @@ import {
 } from '@getpaseo/plugin/client'
 import type { PluginWorkspaceSnapshot } from '@getpaseo/plugin'
 import { copyText, Icon, TextInput } from '@getpaseo/plugin/client/ui'
-import { useRef, useState, type RefObject } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useRef, useState, type ReactNode } from 'react'
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions
+} from 'react-native'
 import { metaText } from './status'
-import { useWebOutsidePress } from './web'
 
 type RowProps = Pick<PluginSidebarViewProps, 'theme' | 'layout'>
+export type Anchor = { x: number; y: number; width: number; height: number }
+
+const MENU_WIDTH = 220
+const SCREEN_EDGE = 8
 
 export type Panel =
   | { kind: 'menu' }
@@ -75,14 +88,12 @@ export function RowButton({
   icon,
   label,
   visible,
-  buttonRef,
   onFocusChange,
   onPress
 }: RowProps & {
   icon: string
   label: string
   visible: boolean
-  buttonRef?: RefObject<View | null>
   onFocusChange: (focused: boolean) => void
   onPress: () => void
 }) {
@@ -92,7 +103,6 @@ export function RowButton({
   // 숨길 때 너비를 0으로 줄여야 보이지 않는 버튼이 눌리지 않고, 제목 자리도 줄지 않는다.
   return (
     <Pressable
-      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={label}
       onFocus={() => {
@@ -141,13 +151,69 @@ function Action({
         styles.action,
         {
           minHeight: layout.compact ? 44 : 26,
-          backgroundColor: active ? colors.surface1 : 'transparent'
+          backgroundColor: active ? colors.surface2 : 'transparent'
         }
       ]}
     >
       {icon && <Icon name={icon} size={13} color={color} />}
       <Text style={{ color, fontSize: layout.compact ? 14 : 12 }}>{label}</Text>
     </Pressable>
+  )
+}
+
+// 사이드바 보기에는 openPopover가 없다. Modal은 창 맨 위 레이어에 그려져서 사이드바 밖으로 나갈 수 있다.
+function Popover({
+  theme,
+  layout,
+  anchor,
+  onClose,
+  children
+}: RowProps & { anchor: Anchor; onClose: () => void; children: ReactNode }) {
+  const screen = useWindowDimensions()
+  const card = [
+    styles.popover,
+    { backgroundColor: theme.colors.surface1, borderColor: theme.colors.border }
+  ]
+  const backdrop = (
+    <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
+  )
+  if (layout.compact) {
+    // Modal은 앱의 키보드 처리를 받지 않아서, 이름 입력칸이 키보드에 가리지 않게 직접 올린다.
+    return (
+      <Modal transparent visible animationType="none" onRequestClose={onClose}>
+        {backdrop}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          pointerEvents="box-none"
+          style={styles.sheetArea}
+        >
+          <View style={[card, { maxHeight: screen.height * 0.7 }]}>
+            <ScrollView bounces={false}>{children}</ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    )
+  }
+  const beside = anchor.x + anchor.width + 4
+  const left =
+    beside + MENU_WIDTH <= screen.width - SCREEN_EDGE
+      ? beside
+      : Math.max(SCREEN_EDGE, anchor.x + anchor.width - MENU_WIDTH)
+  // 화면 아래쪽 줄에서 위쪽으로 펼쳐야 메뉴가 화면 밖으로 잘리지 않는다.
+  const placement =
+    anchor.y < screen.height / 2
+      ? { top: anchor.y, maxHeight: screen.height - anchor.y - SCREEN_EDGE }
+      : {
+          bottom: screen.height - anchor.y - anchor.height,
+          maxHeight: anchor.y + anchor.height - SCREEN_EDGE
+        }
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+      {backdrop}
+      <View style={[card, styles.floating, { left, width: MENU_WIDTH }, placement]}>
+        <ScrollView bounces={false}>{children}</ScrollView>
+      </View>
+    </Modal>
   )
 }
 
@@ -175,25 +241,21 @@ export function ActionPanel({
   workspace,
   agents,
   panel,
-  indent,
+  anchor,
   setPanel,
   onArchive,
-  onConfirm,
-  menuButton
+  onConfirm
 }: RowProps & {
   reference: WorkspaceRef
   workspace: PluginWorkspaceSnapshot
   agents: readonly AgentRef[]
   panel: Panel
-  indent: number
+  anchor: Anchor
   setPanel: (panel: Panel | null) => void
   onArchive: () => void
   onConfirm: (force: boolean) => void
-  menuButton: RefObject<View | null>
 }) {
   const paseo = usePaseo()
-  const panelRef = useRef<View>(null)
-  useWebOutsidePress([panelRef, menuButton], () => setPanel(null))
   const meta = metaText(theme, layout)
   const row = { theme, layout }
   const close = () => setPanel(null)
@@ -338,31 +400,26 @@ export function ActionPanel({
   })()
 
   return (
-    <View
-      ref={panelRef}
-      style={[
-        styles.panel,
-        {
-          marginLeft: indent,
-          backgroundColor: theme.colors.surface2,
-          borderColor: theme.colors.border
-        }
-      ]}
-    >
+    <Popover theme={theme} layout={layout} anchor={anchor} onClose={close}>
       {body}
-    </View>
+    </Popover>
   )
 }
 
 const styles = StyleSheet.create({
   rowButton: { justifyContent: 'center', alignItems: 'center' },
-  panel: {
-    marginRight: 12,
-    marginBottom: 6,
+  floating: { position: 'absolute' },
+  // 아래 여백은 iPhone 홈 인디케이터 영역을 피하는 값이다.
+  sheetArea: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 8, paddingBottom: 34 },
+  popover: {
     padding: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    alignItems: 'stretch'
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8
   },
   action: {
     flexDirection: 'row',
