@@ -340,6 +340,7 @@ function WorkspaceRow({
         styles.line,
         {
           marginRight: layout.compact ? 0 : 8,
+          marginBottom: layout.compact ? 0 : 2,
           borderRadius: layout.compact ? 0 : 6,
           backgroundColor: selected || hovered || focused ? colors.surface2 : 'transparent'
         }
@@ -368,7 +369,7 @@ function WorkspaceRow({
         ]}
       >
         {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
-        <View style={{ flex: 1, paddingVertical: 4 }}>
+        <View style={{ flex: 1, paddingVertical: 7 }}>
           <View style={styles.line}>
             <View
               style={[
@@ -925,7 +926,7 @@ const styles = StyleSheet.create({
   selection: { position: 'absolute', left: 0, width: 3, height: 20, borderRadius: 2 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
   age: { marginLeft: 8, fontVariant: ['tabular-nums'] },
-  details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 1, marginLeft: 14 },
+  details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 3, marginLeft: 14 },
   branchName: { gap: 3, flexShrink: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   label: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, maxWidth: 120 }
