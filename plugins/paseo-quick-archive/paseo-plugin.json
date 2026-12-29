@@ -1,0 +1,7 @@
+{
+  "id": "paseo-quick-archive",
+  "name": "마무리하고 보관",
+  "requirements": {
+    "paseo": ">=0.20.0"
+  }
+}
