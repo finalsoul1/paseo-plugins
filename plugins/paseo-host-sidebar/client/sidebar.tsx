@@ -372,7 +372,13 @@ function WorkspaceList({
   const keys = refs.map((ref) => ref.key)
   const move = (from: number, to: number) => arrangement.moveWorkspace(group, keys, from, to)
   return (
-    <DragList items={refs} keyOf={(ref) => ref.key} enabled={!sidebar.layout.compact} onMove={move}>
+    <DragList
+      items={refs}
+      keyOf={(ref) => ref.key}
+      enabled={!sidebar.layout.compact}
+      indicatorColor={sidebar.theme.colors.accent}
+      onMove={move}
+    >
       {(ref, index, handle, dragging) => (
         <WorkspaceRow
           reference={ref}
@@ -493,6 +499,7 @@ function HostSection({
             items={projects}
             keyOf={(project) => project.key}
             enabled={!sidebar.layout.compact}
+            indicatorColor={sidebar.theme.colors.accent}
             onMove={moveProject}
           >
             {(project, index, handle, dragging) => (
@@ -545,22 +552,13 @@ function TextButton({
   theme,
   layout,
   label,
-  selected,
-  accessibilityLabel,
   onPress
-}: RowProps & {
-  label: string
-  selected?: boolean
-  accessibilityLabel?: string
-  onPress: () => void
-}) {
+}: RowProps & { label: string; onPress: () => void }) {
   const [active, setActive] = useState(false)
   const { colors } = theme
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
       onHoverIn={() => setActive(true)}
       onHoverOut={() => setActive(false)}
@@ -570,15 +568,13 @@ function TextButton({
         minHeight: layout.compact ? 44 : 26,
         paddingHorizontal: 8,
         borderRadius: 6,
-        justifyContent: 'center',
-        backgroundColor: selected ? colors.surface2 : 'transparent'
+        justifyContent: 'center'
       }}
     >
       <Text
         style={{
-          color: selected || active ? colors.foreground : colors.foregroundMuted,
-          fontSize: layout.compact ? 14 : 12,
-          fontWeight: selected ? '600' : '400'
+          color: active ? colors.foreground : colors.foregroundMuted,
+          fontSize: layout.compact ? 14 : 12
         }}
       >
         {label}
@@ -587,7 +583,44 @@ function TextButton({
   )
 }
 
-function SortOptions<Value extends string>({
+function SortItem({
+  theme,
+  layout,
+  label,
+  selected,
+  onPress
+}: RowProps & { label: string; selected: boolean; onPress: () => void }) {
+  const [active, setActive] = useState(false)
+  const { colors } = theme
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      onHoverIn={() => setActive(true)}
+      onHoverOut={() => setActive(false)}
+      onFocus={() => setActive(true)}
+      onBlur={() => setActive(false)}
+      style={[
+        styles.line,
+        {
+          minHeight: layout.compact ? 44 : 28,
+          paddingHorizontal: 8,
+          borderRadius: 6,
+          gap: 8,
+          backgroundColor: active ? colors.surface2 : 'transparent'
+        }
+      ]}
+    >
+      <View style={{ width: 14 }}>
+        {selected && <Icon name="Check" size={14} color={colors.accent} />}
+      </View>
+      <Text style={{ color: colors.foreground, fontSize: layout.compact ? 14 : 13 }}>{label}</Text>
+    </Pressable>
+  )
+}
+
+function SortGroup<Value extends string>({
   title,
   labels,
   value,
@@ -601,16 +634,24 @@ function SortOptions<Value extends string>({
 }) {
   const values = Object.keys(labels) as Value[]
   return (
-    <View style={[styles.line, { flexWrap: 'wrap', gap: 2 }]}>
-      <Text style={{ width: 72, color: row.theme.colors.foregroundMuted, fontSize: 12 }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={title + ' 정렬'}>
+      <Text
+        style={{
+          color: row.theme.colors.foregroundMuted,
+          fontSize: 11,
+          fontWeight: '600',
+          paddingHorizontal: 8,
+          paddingTop: 6,
+          paddingBottom: 2
+        }}
+      >
         {title}
       </Text>
       {values.map((option) => (
-        <TextButton
+        <SortItem
           key={option}
           {...row}
           label={labels[option]}
-          accessibilityLabel={title + ' 정렬 ' + labels[option]}
           selected={option === value}
           onPress={() => onChange(option)}
         />
@@ -619,75 +660,149 @@ function SortOptions<Value extends string>({
   )
 }
 
-function SortBox({ arrangement, ...row }: RowProps & { arrangement: ArrangementState }) {
-  const [open, setOpen] = useState(false)
-  const summary =
-    projectSortLabels[arrangement.projectSort] + ' · ' + workspaceSortLabels[arrangement.workspaceSort]
+function SortButton({
+  theme,
+  layout,
+  summary,
+  open,
+  onPress
+}: RowProps & { summary: string; open: boolean; onPress: () => void }) {
+  const [active, setActive] = useState(false)
+  const { colors } = theme
   return (
-    <View style={{ paddingHorizontal: row.layout.compact ? 4 : 8 }}>
-      <View style={[styles.line, styles.toolbar]}>
-        <TextButton
+    <View style={[styles.line, styles.toolbar, { paddingHorizontal: layout.compact ? 4 : 8 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={'정렬, ' + summary}
+        accessibilityState={{ expanded: open }}
+        onPress={onPress}
+        onHoverIn={() => setActive(true)}
+        onHoverOut={() => setActive(false)}
+        onFocus={() => setActive(true)}
+        onBlur={() => setActive(false)}
+        style={[
+          styles.line,
+          {
+            minHeight: layout.compact ? 44 : 26,
+            paddingHorizontal: 8,
+            borderRadius: 6,
+            gap: 4,
+            backgroundColor: active || open ? colors.surface2 : 'transparent'
+          }
+        ]}
+      >
+        <Icon
+          name="ArrowUpDown"
+          size={13}
+          color={active || open ? colors.foreground : colors.foregroundMuted}
+        />
+        <Text
+          style={{
+            color: active || open ? colors.foreground : colors.foregroundMuted,
+            fontSize: layout.compact ? 14 : 12
+          }}
+        >
+          {summary}
+        </Text>
+      </Pressable>
+    </View>
+  )
+}
+
+function SortMenu({
+  arrangement,
+  onClose,
+  ...row
+}: RowProps & { arrangement: ArrangementState; onClose: () => void }) {
+  const { colors } = row.theme
+  // 사이드바 보기에는 openPopover가 없어서, 보기 전체를 덮는 투명한 배경을 깔아 바깥을 누르면 닫히게 한다.
+  // 카드를 배경보다 먼저 두어 키보드로 열었을 때 다음 Tab이 메뉴 항목으로 가게 한다.
+  return (
+    <>
+      <View
+        style={{
+          position: 'absolute',
+          zIndex: 11,
+          elevation: 8,
+          top: row.layout.compact ? 48 : 32,
+          right: 8,
+          width: 200,
+          padding: 4,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface1,
+          shadowColor: '#000',
+          shadowOpacity: 0.12,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 }
+        }}
+      >
+        <SortGroup
           {...row}
-          label={'정렬: ' + summary}
-          accessibilityLabel={'정렬 설정, ' + summary}
-          onPress={() => setOpen(!open)}
+          title="프로젝트"
+          labels={projectSortLabels}
+          value={arrangement.projectSort}
+          onChange={arrangement.setProjectSort}
+        />
+        <SortGroup
+          {...row}
+          title="워크스페이스"
+          labels={workspaceSortLabels}
+          value={arrangement.workspaceSort}
+          onChange={arrangement.setWorkspaceSort}
         />
       </View>
-      {open && (
-        <View style={{ paddingHorizontal: 8, paddingBottom: 4, gap: 2 }}>
-          <SortOptions
-            {...row}
-            title="프로젝트"
-            labels={projectSortLabels}
-            value={arrangement.projectSort}
-            onChange={arrangement.setProjectSort}
-          />
-          <SortOptions
-            {...row}
-            title="워크스페이스"
-            labels={workspaceSortLabels}
-            value={arrangement.workspaceSort}
-            onChange={arrangement.setWorkspaceSort}
-          />
-        </View>
-      )}
-    </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="정렬 메뉴 닫기"
+        onPress={onClose}
+        style={[StyleSheet.absoluteFill, { zIndex: 10 }]}
+      />
+    </>
   )
 }
 
 export function HostSidebar(props: Sidebar) {
   const arrangement = useArrangement()
+  const [sorting, setSorting] = useState(false)
   const hosts = applyOrder(useHosts(), (host) => host.serverId, arrangement.hostOrder)
   const hostKeys = hosts.map((host) => host.serverId)
   const moveHost = (from: number, to: number) => arrangement.moveHost(hostKeys, from, to)
   const row = { theme: props.theme, layout: props.layout }
+  const summary =
+    projectSortLabels[arrangement.projectSort] + ' · ' + workspaceSortLabels[arrangement.workspaceSort]
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-      <SortBox {...row} arrangement={arrangement} />
-      {arrangement.failure && (
-        <View style={[styles.line, { paddingHorizontal: 12, gap: 4 }]}>
-          <Text style={{ flex: 1, color: props.theme.colors.statusDanger, fontSize: 12 }}>
-            {arrangement.failure}
-          </Text>
-          <TextButton {...row} label="다시 시도" onPress={() => void arrangement.retry()} />
-        </View>
-      )}
-      <DragList
-        items={hosts}
-        keyOf={(host) => host.serverId}
-        enabled={!props.layout.compact}
-        onMove={moveHost}
-      >
-        {(host, index, handle, dragging) => (
-          <HostSection
-            host={host}
-            arrangement={arrangement}
-            reorder={{ handle, dragging, index, count: hosts.length, move: moveHost }}
-            {...props}
-          />
+    <View style={{ flex: 1 }}>
+      <SortButton {...row} summary={summary} open={sorting} onPress={() => setSorting(!sorting)} />
+      {sorting && <SortMenu {...row} arrangement={arrangement} onClose={() => setSorting(false)} />}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
+        {arrangement.failure && (
+          <View style={[styles.line, { paddingHorizontal: 12, gap: 4 }]}>
+            <Text style={{ flex: 1, color: props.theme.colors.statusDanger, fontSize: 12 }}>
+              {arrangement.failure}
+            </Text>
+            <TextButton {...row} label="다시 시도" onPress={() => void arrangement.retry()} />
+          </View>
         )}
-      </DragList>
-    </ScrollView>
+        <DragList
+          items={hosts}
+          keyOf={(host) => host.serverId}
+          enabled={!props.layout.compact}
+          indicatorColor={props.theme.colors.accent}
+          onMove={moveHost}
+        >
+          {(host, index, handle, dragging) => (
+            <HostSection
+              host={host}
+              arrangement={arrangement}
+              reorder={{ handle, dragging, index, count: hosts.length, move: moveHost }}
+              {...props}
+            />
+          )}
+        </DragList>
+      </ScrollView>
+    </View>
   )
 }
 

@@ -19,6 +19,8 @@ function DragItem({
   enabled,
   offset,
   dragging,
+  indicator,
+  indicatorColor,
   register,
   children
 }: {
@@ -27,6 +29,8 @@ function DragItem({
   enabled: boolean
   offset: number
   dragging: boolean
+  indicator: 'top' | 'bottom' | null
+  indicatorColor: string
   register: (key: string, view: View | null) => void
   children: (handle: DragHandle) => ReactNode
 }) {
@@ -51,16 +55,25 @@ function DragItem({
     <View
       ref={(view) => register(itemKey, view)}
       style={
-        offset !== 0 || dragging
-          ? {
-              transform: [{ translateY: offset }],
-              zIndex: dragging ? 1 : 0,
-              opacity: dragging ? 0.85 : 1
-            }
-          : undefined
+        dragging ? { transform: [{ translateY: offset }], zIndex: 1, opacity: 0.6 } : undefined
       }
     >
       {children(enabled ? responder.panHandlers : null)}
+      {indicator && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: 8,
+            right: 8,
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: indicatorColor,
+            zIndex: 2,
+            ...(indicator === 'top' ? { top: -1 } : { bottom: -1 })
+          }}
+        />
+      )}
     </View>
   )
 }
@@ -78,12 +91,14 @@ export function DragList<T>({
   items,
   keyOf,
   enabled,
+  indicatorColor,
   onMove,
   children
 }: {
   items: readonly T[]
   keyOf: (item: T) => string
   enabled: boolean
+  indicatorColor: string
   onMove: (from: number, to: number) => void
   children: (item: T, index: number, handle: DragHandle, dragging: boolean) => ReactNode
 }) {
@@ -128,13 +143,10 @@ export function DragList<T>({
     cancel: () => set(null)
   }
 
-  function offset(index: number) {
-    if (!drag) return 0
-    if (index === drag.from) return drag.dy
-    const height = frames.current[drag.from]?.height ?? 0
-    if (drag.from < drag.to && index > drag.from && index <= drag.to) return -height
-    if (drag.to < drag.from && index >= drag.to && index < drag.from) return height
-    return 0
+  // 다른 줄은 움직이지 않고, 놓을 자리의 줄 위나 아래에 선을 그린다.
+  function indicator(index: number) {
+    if (!drag || drag.to === drag.from || index !== drag.to) return null
+    return drag.to < drag.from ? 'top' : 'bottom'
   }
 
   return (
@@ -145,8 +157,10 @@ export function DragList<T>({
           itemKey={keys[index]}
           controller={controller}
           enabled={enabled}
-          offset={offset(index)}
+          offset={drag?.key === keys[index] ? drag.dy : 0}
           dragging={drag?.key === keys[index]}
+          indicator={indicator(index)}
+          indicatorColor={indicatorColor}
           register={(key, view) => {
             if (view) views.current.set(key, view)
             else views.current.delete(key)
