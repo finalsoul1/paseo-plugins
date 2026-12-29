@@ -38,10 +38,11 @@ import {
   type ProjectSort,
   type WorkspaceSort
 } from './arrangement'
+import { ActionPanel, RowButton, useArchive, type Panel } from './actions'
 import { AgentLines, AgentSummary, useWorkspaceAgents } from './agents'
 import { DragList, type DragHandle } from './drag'
 import { DOT_SPACE, indicatorLabels, metaText, StatusDot, urgency } from './status'
-import { useWebOutsidePress } from './web'
+import { useWebContextMenu, useWebOutsidePress } from './web'
 
 type Sidebar = PluginSidebarViewProps
 type RowProps = Pick<Sidebar, 'theme' | 'layout'>
@@ -385,7 +386,7 @@ function WorkspaceRow({
   layout
 }: Sidebar & { reference: WorkspaceRef; reorder: Reorder }) {
   const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState<'row' | 'move' | null>(null)
+  const [focused, setFocused] = useState<'row' | 'button' | null>(null)
   const workspace = useWorkspace(reference)
   const now = useNow()
   const agents = useWorkspaceAgents(reference)
@@ -394,6 +395,12 @@ function WorkspaceRow({
   useEffect(() => {
     if (!agents.notable) setAgentsOpen(false)
   }, [agents.notable])
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const archive = useArchive(reference, setPanel)
+  const lineRef = useRef<View>(null)
+  const menuButton = useRef<View>(null)
+  const openMenu = () => setPanel({ kind: 'menu' })
+  useWebContextMenu(lineRef, !!workspace, openMenu)
   if (!workspace) return null
 
   const { colors } = theme
@@ -423,7 +430,7 @@ function WorkspaceRow({
         }
       ]}
     >
-      <View style={styles.line}>
+      <View ref={lineRef} style={styles.line}>
         <Pressable
           accessibilityRole="button"
           onFocus={() => setFocused('row')}
@@ -435,12 +442,13 @@ function WorkspaceRow({
           accessibilityActions={moveActions(reorder)}
           onAccessibilityAction={onMoveAction(reorder)}
           onPress={() => navigation.openWorkspace(reference)}
+          onLongPress={openMenu}
           style={({ pressed }) => [
             styles.line,
             {
               flex: 1,
               paddingLeft: rowPadding,
-              paddingRight: reorder.handle ? 0 : 12,
+              paddingRight: 0,
               minHeight: layout.compact ? 44 : 32,
               opacity: pressed ? 0.7 : 1
             }
@@ -497,13 +505,34 @@ function WorkspaceRow({
             )}
           </View>
         </Pressable>
+        {!layout.compact && (
+          <RowButton
+            theme={theme}
+            layout={layout}
+            icon="Archive"
+            label={title + ' 보관'}
+            visible={hovered}
+            onFocusChange={(next) => setFocused(next ? 'button' : null)}
+            onPress={() => archive.request(workspace)}
+          />
+        )}
+        <RowButton
+          theme={theme}
+          layout={layout}
+          icon="Ellipsis"
+          label={title + ' 메뉴'}
+          visible={hovered || layout.compact || !!panel}
+          buttonRef={menuButton}
+          onFocusChange={(next) => setFocused(next ? 'button' : null)}
+          onPress={() => setPanel(panel ? null : { kind: 'menu' })}
+        />
         {reorder.handle && (
           <KeyboardMove
             theme={theme}
             reorder={reorder}
             size={32}
             shown={focused !== null}
-            onFocusChange={(next) => setFocused(next ? 'move' : null)}
+            onFocusChange={(next) => setFocused(next ? 'button' : null)}
           />
         )}
         <Grip
@@ -514,6 +543,20 @@ function WorkspaceRow({
           size={32}
         />
       </View>
+      {panel && (
+        <ActionPanel
+          theme={theme}
+          layout={layout}
+          reference={reference}
+          workspace={workspace}
+          panel={panel}
+          indent={rowPadding + DOT_SPACE}
+          setPanel={setPanel}
+          onArchive={() => archive.request(workspace)}
+          onConfirm={(force) => void archive.run(force)}
+          menuButton={menuButton}
+        />
+      )}
       {agents.notable && (
         <View
           style={{
