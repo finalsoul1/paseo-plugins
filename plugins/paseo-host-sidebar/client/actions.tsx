@@ -1,4 +1,10 @@
-import { usePaseo, type PluginSidebarViewProps, type WorkspaceRef } from '@getpaseo/plugin/client'
+import {
+  useAgent,
+  usePaseo,
+  type AgentRef,
+  type PluginSidebarViewProps,
+  type WorkspaceRef
+} from '@getpaseo/plugin/client'
 import type { PluginWorkspaceSnapshot } from '@getpaseo/plugin'
 import { copyText, Icon, TextInput } from '@getpaseo/plugin/client/ui'
 import { useRef, useState, type RefObject } from 'react'
@@ -145,11 +151,29 @@ function Action({
   )
 }
 
+function SessionAction({
+  agent,
+  named,
+  onPress,
+  ...row
+}: RowProps & { agent: AgentRef; named: boolean; onPress: () => void }) {
+  const name = useAgent(agent, (snapshot) => snapshot.title || snapshot.provider)
+  return (
+    <Action
+      {...row}
+      icon="Copy"
+      label={named && name ? `세션 ID 복사 · ${name}` : '세션 ID 복사'}
+      onPress={onPress}
+    />
+  )
+}
+
 export function ActionPanel({
   theme,
   layout,
   reference,
   workspace,
+  agents,
   panel,
   indent,
   setPanel,
@@ -159,6 +183,7 @@ export function ActionPanel({
 }: RowProps & {
   reference: WorkspaceRef
   workspace: PluginWorkspaceSnapshot
+  agents: readonly AgentRef[]
   panel: Panel
   indent: number
   setPanel: (panel: Panel | null) => void
@@ -177,6 +202,21 @@ export function ActionPanel({
   const copy = (text: string) => {
     close()
     copyText(text).catch(fail('복사하지 못했습니다: '))
+  }
+  // 플러그인 스냅샷에는 provider 세션 id가 없어서 에이전트 정보를 한 번 더 받는다.
+  const copySession = (agent: AgentRef) => {
+    close()
+    const handle = paseo.agents.ref(agent)
+    const known = handle.current()?.persistence?.sessionId
+    const read = known
+      ? Promise.resolve(known)
+      : handle.refresh().then((result) => result?.agent.persistence?.sessionId)
+    read
+      .then((id) => {
+        if (!id) throw new Error('세션이 아직 시작되지 않았습니다.')
+        return copyText(id)
+      })
+      .catch(fail('세션 ID를 복사하지 못했습니다: '))
   }
   const current = workspace.title || workspace.name
   // 입력값을 state로 묶으면 한글 조합 중에 다시 그려져 글자가 끊긴다.
@@ -220,6 +260,21 @@ export function ActionPanel({
               label="경로 복사"
               onPress={() => copy(workspace.directory)}
             />
+            <Action
+              {...row}
+              icon="Copy"
+              label="워크스페이스 ID 복사"
+              onPress={() => copy(workspace.id)}
+            />
+            {agents.map((agent) => (
+              <SessionAction
+                key={agent.key}
+                {...row}
+                agent={agent}
+                named={agents.length > 1}
+                onPress={() => copySession(agent)}
+              />
+            ))}
             <Action {...row} icon="Archive" label="보관" danger onPress={onArchive} />
           </>
         )

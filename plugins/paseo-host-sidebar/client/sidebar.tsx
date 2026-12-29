@@ -493,6 +493,7 @@ function WorkspaceRow({
           layout={layout}
           reference={reference}
           workspace={workspace}
+          agents={agents.agents}
           panel={panel}
           indent={rowPadding + DOT_SPACE}
           setPanel={setPanel}
