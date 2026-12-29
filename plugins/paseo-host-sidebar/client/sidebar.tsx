@@ -9,6 +9,7 @@ import {
   type ProjectRef,
   type WorkspaceRef
 } from '@getpaseo/plugin/client'
+import type { WorkspaceIndicator } from '@getpaseo/plugin'
 import { Icon } from '@getpaseo/plugin/client/ui'
 import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import {
@@ -133,6 +134,55 @@ function Grip({
   )
 }
 
+const indicatorLabels: Record<WorkspaceIndicator, string> = {
+  needs_input: '입력 필요',
+  failed: '실패',
+  running: '실행 중',
+  waiting: '대기 중',
+  attention: '확인 필요',
+  done: '완료'
+}
+
+// 사용자가 손대야 하는 상태일수록 앞에 둔다. done은 볼 일이 없어서 접힌 줄에 점을 그리지 않는다.
+const urgency: readonly WorkspaceIndicator[] = [
+  'needs_input',
+  'failed',
+  'running',
+  'waiting',
+  'attention'
+]
+
+function StatusDot({
+  theme,
+  layout,
+  indicator,
+  style
+}: RowProps & { indicator: WorkspaceIndicator; style?: ViewStyle }) {
+  const { colors } = theme
+  const color = {
+    failed: colors.statusDanger,
+    needs_input: colors.statusWarning,
+    attention: colors.statusSuccess,
+    running: colors.statusSuccess,
+    waiting: colors.accent,
+    done: colors.foregroundMuted
+  }[indicator]
+  // attention(끝났지만 아직 안 본 것)은 실행 중과 같은 색이라 속을 비운 고리로 구분한다.
+  const ring = indicator === 'attention'
+  return (
+    <View
+      style={[
+        styles.dot,
+        ring ? { borderWidth: 1.5, borderColor: color } : { backgroundColor: color },
+        { opacity: !layout.compact && indicator === 'done' ? 0.65 : 1 },
+        style
+      ]}
+    />
+  )
+}
+
+type Folded = { indicator: WorkspaceIndicator | null; count: number; active: boolean }
+
 function Section({
   theme,
   layout,
@@ -143,9 +193,11 @@ function Section({
   onToggle,
   onCreate,
   reorder,
+  folded,
   children
 }: RowProps & {
   title: string
+  folded?: Folded
   host?: boolean
   empty?: boolean
   expanded: boolean
@@ -162,6 +214,15 @@ function Section({
   const paddingLeft = compact ? (host ? 12 : 24) : host ? 8 : 12
   const size = compact ? 44 : host ? 36 : 32
   const color = showCreate && !hovered && !focused ? colors.foregroundMuted : colors.foreground
+  const summary = !expanded && !showCreate ? folded : undefined
+  const label = [
+    showCreate ? title + '에 워크스페이스 만들기' : title,
+    summary && `워크스페이스 ${summary.count}개`,
+    summary?.indicator && indicatorLabels[summary.indicator] + ' 워크스페이스 있음',
+    summary?.active && '지금 열린 워크스페이스 포함'
+  ]
+    .filter(Boolean)
+    .join(', ')
   return (
     <View style={!compact && { marginTop: host ? 8 : 4 }}>
       <View
@@ -181,13 +242,16 @@ function Section({
           onFocus={() => setFocused('title')}
           onBlur={() => setFocused(null)}
           accessibilityRole="button"
-          accessibilityLabel={showCreate ? title + '에 워크스페이스 만들기' : title}
+          accessibilityLabel={label}
           accessibilityState={showCreate ? undefined : { expanded }}
           accessibilityActions={reorder ? moveActions(reorder) : undefined}
           onAccessibilityAction={onMoveAction(reorder)}
           onPress={showCreate ? onCreate : onToggle}
           style={[styles.line, { flex: 1, minHeight: size, paddingLeft }]}
         >
+          {summary?.active && !compact && (
+            <View style={[styles.selection, { backgroundColor: colors.accent }]} />
+          )}
           <View style={{ width: 16, alignItems: 'center' }}>
             {!showCreate && (
               <Icon
@@ -204,7 +268,23 @@ function Section({
                 size={host ? 16 : 15}
                 color={showCreate ? colors.foregroundMuted : colors.accent}
               />
+              {summary?.indicator && (
+                <StatusDot
+                  theme={theme}
+                  layout={layout}
+                  indicator={summary.indicator}
+                  style={styles.badge}
+                />
+              )}
             </View>
+          )}
+          {compact && summary?.indicator && (
+            <StatusDot
+              theme={theme}
+              layout={layout}
+              indicator={summary.indicator}
+              style={{ marginLeft: 4, marginRight: 0 }}
+            />
           )}
           <Text
             numberOfLines={1}
@@ -218,6 +298,20 @@ function Section({
           >
             {title}
           </Text>
+          {summary && (
+            <Text
+              accessibilityElementsHidden
+              style={{
+                marginLeft: 8,
+                marginRight: 4,
+                color: colors.foregroundMuted,
+                fontSize: compact ? 12 : 11,
+                fontVariant: ['tabular-nums']
+              }}
+            >
+              {summary.count}
+            </Text>
+          )}
         </Pressable>
         {reorder?.handle && (
           <KeyboardMove
@@ -316,14 +410,6 @@ function WorkspaceRow({
   const selected = active.workspace?.key === reference.key
   const highlight = selected && !layout.compact
   const title = workspace.title || workspace.name
-  const indicator = {
-    failed: colors.statusDanger,
-    needs_input: colors.statusWarning,
-    attention: colors.statusWarning,
-    running: colors.statusSuccess,
-    waiting: colors.accent,
-    done: colors.foregroundMuted
-  }[workspace.indicator]
   const age = workspace.lastPromptAt && timeAgo(workspace.lastPromptAt, now)
   const diff =
     workspace.diffStat && workspace.diffStat.additions + workspace.diffStat.deletions > 0
@@ -371,15 +457,7 @@ function WorkspaceRow({
         {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
         <View style={{ flex: 1, paddingVertical: 7 }}>
           <View style={styles.line}>
-            <View
-              style={[
-                styles.dot,
-                {
-                  backgroundColor: indicator,
-                  opacity: !layout.compact && workspace.indicator === 'done' ? 0.65 : 1
-                }
-              ]}
-            />
+            <StatusDot theme={theme} layout={layout} indicator={workspace.indicator} />
             <Text
               numberOfLines={1}
               style={{
@@ -478,12 +556,14 @@ function ProjectSection({
   arrangement,
   reorder,
   refs,
+  folded,
   ...sidebar
 }: Sidebar & {
   project: ProjectRef
   arrangement: ArrangementState
   reorder: Reorder
   refs: readonly WorkspaceRef[]
+  folded: Folded
 }) {
   const snapshot = useProject(project)
   if (!snapshot) return null
@@ -497,6 +577,7 @@ function ProjectSection({
       onToggle={() => arrangement.toggle(key)}
       onCreate={() => sidebar.navigation.openProject(project)}
       reorder={reorder}
+      folded={folded}
     >
       <WorkspaceList refs={refs} group={project.key} arrangement={arrangement} {...sidebar} />
     </Section>
@@ -537,6 +618,24 @@ function HostSection({
   const byCreated = useWorkspaces({ hosts, groupBy: byProject, orderBy: byCreatedAt })
   const prompted = new Map(byPrompt.map((group) => [group.key, group.items]))
   const created = new Map(byCreated.map((group) => [group.key, group.items]))
+  const activeKey = sidebar.active.workspace?.key
+  // 접힌 줄 요약은 「이 프로젝트에 이 상태가 있는가」만 알면 되므로, 워크스페이스마다 여러 그룹 키를 주는 쿼리 하나로 받는다.
+  const flags = new Set(
+    useWorkspaces({
+      hosts,
+      groupBy: (workspace) => {
+        const project = byProject(workspace)
+        const keys = [`i:${workspace.indicator}:${project}`]
+        if (workspace.ref.key === activeKey) keys.push(`a:${project}`)
+        return keys
+      }
+    }).map((group) => group.key)
+  )
+  const foldedProject = (projectKey: string, count: number): Folded => ({
+    indicator: urgency.find((value) => flags.has(`i:${value}:${projectKey}`)) ?? null,
+    count,
+    active: flags.has(`a:${projectKey}`)
+  })
 
   const projectOrder = {
     name: [],
@@ -569,6 +668,16 @@ function HostSection({
   }
 
   const unassigned = workspaces('', unassignedGroup(host.serverId))
+  // 호스트 요약은 펼쳤을 때 실제로 그려지는 그룹만 센다.
+  const shownGroups = [...projectKeys, '']
+  const foldedHost: Folded = {
+    indicator:
+      urgency.find((value) => shownGroups.some((key) => flags.has(`i:${value}:${key}`))) ?? null,
+    count:
+      projects.reduce((sum, project) => sum + (created.get(project.key)?.length ?? 0), 0) +
+      unassigned.length,
+    active: shownGroups.some((key) => flags.has(`a:${key}`))
+  }
   const note = {
     color: sidebar.theme.colors.foregroundMuted,
     paddingLeft: 40,
@@ -584,6 +693,7 @@ function HostSection({
       expanded={!arrangement.isCollapsed(collapseKey.host(host.serverId))}
       onToggle={() => arrangement.toggle(collapseKey.host(host.serverId))}
       reorder={reorder}
+      folded={host.status === 'online' ? foldedHost : undefined}
     >
       {host.status !== 'online' ? (
         <Text style={note}>{connectionLabels[host.status]}</Text>
@@ -596,15 +706,19 @@ function HostSection({
             indicatorColor={sidebar.theme.colors.accent}
             onMove={moveProject}
           >
-            {(project, index, handle, dragging) => (
-              <ProjectSection
-                project={project}
-                arrangement={arrangement}
-                refs={workspaces(project.key, project.key)}
-                reorder={{ handle, dragging, index, count: projects.length, move: moveProject }}
-                {...sidebar}
-              />
-            )}
+            {(project, index, handle, dragging) => {
+              const refs = workspaces(project.key, project.key)
+              return (
+                <ProjectSection
+                  project={project}
+                  arrangement={arrangement}
+                  refs={refs}
+                  folded={foldedProject(project.key, refs.length)}
+                  reorder={{ handle, dragging, index, count: projects.length, move: moveProject }}
+                  {...sidebar}
+                />
+              )
+            }}
           </DragList>
           {unassigned.length > 0 && (
             <Section
@@ -612,6 +726,7 @@ function HostSection({
               title="프로젝트 없음"
               expanded={!arrangement.isCollapsed(collapseKey.unassigned(host.serverId))}
               onToggle={() => arrangement.toggle(collapseKey.unassigned(host.serverId))}
+              folded={foldedProject('', unassigned.length)}
             >
               <WorkspaceList
                 refs={unassigned}
@@ -935,6 +1050,7 @@ const styles = StyleSheet.create({
   branch: { marginLeft: 47, borderLeftWidth: 1, paddingLeft: 4, marginBottom: 4 },
   selection: { position: 'absolute', left: 0, width: 3, height: 20, borderRadius: 2 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
+  badge: { position: 'absolute', top: -1, right: -3, marginRight: 0 },
   age: { marginLeft: 8, fontVariant: ['tabular-nums'] },
   details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 3, marginLeft: 14 },
   branchName: { gap: 3, flexShrink: 1, minWidth: 0 },
