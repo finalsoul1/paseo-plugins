@@ -12,12 +12,14 @@ import {
 import { Icon } from '@getpaseo/plugin/client/ui'
 import { useState, type ReactNode } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
-  type AccessibilityActionEvent
+  type AccessibilityActionEvent,
+  type ViewStyle
 } from 'react-native'
 import {
   applyOrder,
@@ -92,25 +94,38 @@ function KeyboardMove({
   ))
 }
 
+// RN 타입은 cursor로 auto·pointer만 허용하지만 react-native-web은 CSS 값을 그대로 넘긴다.
+const grabCursor = (dragging: boolean) =>
+  Platform.OS === 'web' ? ({ cursor: dragging ? 'grabbing' : 'grab' } as unknown as ViewStyle) : null
+
 function Grip({
   theme,
   handle,
   visible,
+  dragging,
   size
-}: Pick<Sidebar, 'theme'> & { handle: DragHandle; visible: boolean; size: number }) {
+}: Pick<Sidebar, 'theme'> & {
+  handle: DragHandle
+  visible: boolean
+  dragging: boolean
+  size: number
+}) {
   if (!handle) return null
   return (
     <View
       {...handle}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{
-        width: 20,
-        minHeight: size,
-        justifyContent: 'center',
-        alignItems: 'center',
-        opacity: visible ? 1 : 0
-      }}
+      style={[
+        {
+          width: 20,
+          minHeight: size,
+          justifyContent: 'center',
+          alignItems: 'center',
+          opacity: visible ? 1 : 0
+        },
+        grabCursor(dragging)
+      ]}
     >
       <Icon name="GripVertical" size={14} color={theme.colors.foregroundMuted} />
     </View>
@@ -216,6 +231,7 @@ function Section({
           theme={theme}
           handle={reorder?.handle ?? null}
           visible={hovered || !!reorder?.dragging}
+          dragging={!!reorder?.dragging}
           size={size}
         />
         {onCreate && !showCreate && (
@@ -336,7 +352,13 @@ function WorkspaceRow({
           onFocusChange={(next) => setFocused(next ? 'move' : null)}
         />
       )}
-      <Grip theme={theme} handle={reorder.handle} visible={hovered || reorder.dragging} size={32} />
+      <Grip
+        theme={theme}
+        handle={reorder.handle}
+        visible={hovered || reorder.dragging}
+        dragging={reorder.dragging}
+        size={32}
+      />
     </View>
   )
 }
