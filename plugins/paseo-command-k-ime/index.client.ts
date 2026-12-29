@@ -1,5 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
+import { addHangulSearch } from "./client/search";
 
 const COMMAND_CENTER_INPUT = "[data-testid='command-center-input']";
 
@@ -23,5 +24,9 @@ function keepSearchingWhileComposing(event: CompositionStartEvent): void {
 export default function contribute(_client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
   document.addEventListener("compositionstart", keepSearchingWhileComposing, true);
-  return () => document.removeEventListener("compositionstart", keepSearchingWhileComposing, true);
+  const removeHangulSearch = addHangulSearch();
+  return () => {
+    document.removeEventListener("compositionstart", keepSearchingWhileComposing, true);
+    removeHangulSearch();
+  };
 }

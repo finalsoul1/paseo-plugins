@@ -6,7 +6,8 @@
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
-    "index.client.ts"
+    "index.client.ts",
+    "client/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"
