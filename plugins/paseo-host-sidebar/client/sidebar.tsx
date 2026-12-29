@@ -10,7 +10,7 @@ import {
   type WorkspaceRef
 } from '@getpaseo/plugin/client'
 import { Icon } from '@getpaseo/plugin/client/ui'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import {
   Platform,
   Pressable,
@@ -31,6 +31,7 @@ import {
   type WorkspaceSort
 } from './arrangement'
 import { DragList, type DragHandle } from './drag'
+import { useWebOutsidePress } from './web'
 
 type Sidebar = PluginSidebarViewProps
 type RowProps = Pick<Sidebar, 'theme' | 'layout'>
@@ -746,13 +747,20 @@ function SortButton({
   layout,
   summary,
   open,
+  buttonRef,
   onPress
-}: RowProps & { summary: string; open: boolean; onPress: () => void }) {
+}: RowProps & {
+  summary: string
+  open: boolean
+  buttonRef: RefObject<View | null>
+  onPress: () => void
+}) {
   const [active, setActive] = useState(false)
   const { colors } = theme
   return (
     <View style={[styles.line, styles.toolbar, { paddingHorizontal: layout.compact ? 4 : 8 }]}>
       <Pressable
+        ref={buttonRef}
         accessibilityRole="button"
         accessibilityLabel={'정렬, ' + summary}
         accessibilityState={{ expanded: open }}
@@ -792,15 +800,23 @@ function SortButton({
 
 function SortMenu({
   arrangement,
+  buttonRef,
   onClose,
   ...row
-}: RowProps & { arrangement: ArrangementState; onClose: () => void }) {
+}: RowProps & {
+  arrangement: ArrangementState
+  buttonRef: RefObject<View | null>
+  onClose: () => void
+}) {
   const { colors } = row.theme
+  const cardRef = useRef<View>(null)
+  useWebOutsidePress([cardRef, buttonRef], onClose)
   // 사이드바 보기에는 openPopover가 없어서, 보기 전체를 덮는 투명한 배경을 깔아 바깥을 누르면 닫히게 한다.
   // 카드를 배경보다 먼저 두어 키보드로 열었을 때 다음 Tab이 메뉴 항목으로 가게 한다.
   return (
     <>
       <View
+        ref={cardRef}
         style={{
           position: 'absolute',
           zIndex: 11,
@@ -847,6 +863,7 @@ function SortMenu({
 export function HostSidebar(props: Sidebar) {
   const arrangement = useArrangement()
   const [sorting, setSorting] = useState(false)
+  const sortButton = useRef<View>(null)
   const hosts = applyOrder(useHosts(), (host) => host.serverId, arrangement.hostOrder)
   const hostKeys = hosts.map((host) => host.serverId)
   const moveHost = (from: number, to: number) => arrangement.moveHost(hostKeys, from, to)
@@ -855,8 +872,21 @@ export function HostSidebar(props: Sidebar) {
     projectSortLabels[arrangement.projectSort] + ' · ' + workspaceSortLabels[arrangement.workspaceSort]
   return (
     <View style={{ flex: 1 }}>
-      <SortButton {...row} summary={summary} open={sorting} onPress={() => setSorting(!sorting)} />
-      {sorting && <SortMenu {...row} arrangement={arrangement} onClose={() => setSorting(false)} />}
+      <SortButton
+        {...row}
+        summary={summary}
+        open={sorting}
+        buttonRef={sortButton}
+        onPress={() => setSorting(!sorting)}
+      />
+      {sorting && (
+        <SortMenu
+          {...row}
+          arrangement={arrangement}
+          buttonRef={sortButton}
+          onClose={() => setSorting(false)}
+        />
+      )}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
         {arrangement.failure && (
           <View style={[styles.line, { paddingHorizontal: 12, gap: 4 }]}>
