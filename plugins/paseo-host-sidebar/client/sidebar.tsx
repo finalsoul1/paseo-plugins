@@ -12,24 +12,74 @@ import {
 import { Icon } from '@getpaseo/plugin/client/ui'
 import { Children, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { applyOrder, collapseKey, useArrangement, type ArrangementState, type Step } from './arrangement'
 
 type Sidebar = PluginSidebarViewProps
 type RowProps = Pick<Sidebar, 'theme' | 'layout'>
+type Order = { editing: boolean; move: (step: Step) => void; first: boolean; last: boolean }
+
+function MoveButton({
+  theme,
+  size,
+  name,
+  label,
+  onPress
+}: Pick<Sidebar, 'theme'> & {
+  size: number
+  name: string
+  label: string
+  onPress?: () => void
+}) {
+  const [active, setActive] = useState(false)
+  const { colors } = theme
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !onPress }}
+      disabled={!onPress}
+      onPress={onPress}
+      onHoverIn={() => setActive(true)}
+      onHoverOut={() => setActive(false)}
+      onFocus={() => setActive(true)}
+      onBlur={() => setActive(false)}
+      style={{
+        width: size,
+        minHeight: size,
+        justifyContent: 'center',
+        alignItems: 'center',
+        opacity: onPress ? 1 : 0.35
+      }}
+    >
+      <Icon
+        name={name}
+        size={16}
+        color={onPress && active ? colors.foreground : colors.foregroundMuted}
+      />
+    </Pressable>
+  )
+}
 
 function Section({
   theme,
   layout,
   title,
   host,
+  expanded,
+  onToggle,
   onCreate,
+  order,
   children
 }: RowProps & {
   title: string
   host?: boolean
+  expanded: boolean
+  onToggle: () => void
   onCreate?: () => void
+  order?: Order
   children: ReactNode
 }) {
-  const [expanded, setExpanded] = useState(true)
+  const editing = order?.editing ?? false
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState<'title' | 'create' | null>(null)
   const { colors } = theme
@@ -60,9 +110,9 @@ function Section({
           onFocus={() => setFocused('title')}
           onBlur={() => setFocused(null)}
           accessibilityRole="button"
-          accessibilityLabel={empty ? title + '에 워크스페이스 만들기' : title}
-          accessibilityState={empty ? undefined : { expanded }}
-          onPress={empty ? onCreate : () => setExpanded(!expanded)}
+          accessibilityLabel={empty && !editing ? title + '에 워크스페이스 만들기' : title}
+          accessibilityState={empty ? (editing ? { disabled: true } : undefined) : { expanded }}
+          onPress={empty ? (editing ? undefined : onCreate) : onToggle}
           style={[styles.line, { flex: 1, minHeight: size, paddingLeft }]}
         >
           <View style={{ width: 16, alignItems: 'center' }}>
@@ -96,7 +146,25 @@ function Section({
             {title}
           </Text>
         </Pressable>
-        {onCreate && !empty && (
+        {editing && order && (
+          <>
+            <MoveButton
+              theme={theme}
+              size={size}
+              name="ArrowUp"
+              label={title + ' 위로 옮기기'}
+              onPress={order.first ? undefined : () => order.move(-1)}
+            />
+            <MoveButton
+              theme={theme}
+              size={size}
+              name="ArrowDown"
+              label={title + ' 아래로 옮기기'}
+              onPress={order.last ? undefined : () => order.move(1)}
+            />
+          </>
+        )}
+        {onCreate && !empty && !editing && (
           <Pressable
             {...hoverProps}
             onFocus={() => setFocused('create')}
@@ -200,16 +268,27 @@ function WorkspaceRow({
 
 function ProjectSection({
   project,
+  arrangement,
+  order,
   children,
   ...sidebar
-}: Sidebar & { project: ProjectRef; children: ReactNode }) {
+}: Sidebar & {
+  project: ProjectRef
+  arrangement: ArrangementState
+  order: Order
+  children: ReactNode
+}) {
   const snapshot = useProject(project)
   if (!snapshot) return null
+  const key = collapseKey.project(project.key)
   return (
     <Section
       {...sidebar}
       title={snapshot.displayName || snapshot.rootPath}
+      expanded={!arrangement.isCollapsed(key)}
+      onToggle={() => arrangement.toggle(key)}
       onCreate={() => sidebar.navigation.openProject(project)}
+      order={order}
     >
       {children}
     </Section>
@@ -223,9 +302,19 @@ const connectionLabels = {
   error: '연결 오류'
 }
 
-function HostSection({ host, ...sidebar }: Sidebar & { host: PluginHostSummary }) {
+function HostSection({
+  host,
+  arrangement,
+  order,
+  ...sidebar
+}: Sidebar & { host: PluginHostSummary; arrangement: ArrangementState; order: Order }) {
   const hosts = [host.serverId]
-  const projects = useProjects({ hosts, orderBy: 'displayName' })
+  const projects = applyOrder(
+    useProjects({ hosts, orderBy: 'displayName' }),
+    (project) => project.key,
+    arrangement.projectOrder(host.serverId)
+  )
+  const projectKeys = projects.map((project) => project.key)
   const groups = useWorkspaces({
     hosts,
     groupBy: (workspace) => workspace.project?.key ?? '',
@@ -245,18 +334,41 @@ function HostSection({ host, ...sidebar }: Sidebar & { host: PluginHostSummary }
   }
 
   return (
-    <Section {...sidebar} host title={host.label || host.serverId}>
+    <Section
+      {...sidebar}
+      host
+      title={host.label || host.serverId}
+      expanded={!arrangement.isCollapsed(collapseKey.host(host.serverId))}
+      onToggle={() => arrangement.toggle(collapseKey.host(host.serverId))}
+      order={order}
+    >
       {host.status !== 'online' ? (
         <Text style={note}>{connectionLabels[host.status]}</Text>
       ) : (
         <>
-          {projects.map((project) => (
-            <ProjectSection key={project.key} project={project} {...sidebar}>
+          {projects.map((project, index) => (
+            <ProjectSection
+              key={project.key}
+              project={project}
+              arrangement={arrangement}
+              order={{
+                editing: order.editing,
+                move: (step) => arrangement.moveProject(host.serverId, projectKeys, index, step),
+                first: index === 0,
+                last: index === projects.length - 1
+              }}
+              {...sidebar}
+            >
               {rows(byProject.get(project.key) ?? [])}
             </ProjectSection>
           ))}
           {unassigned.length > 0 && (
-            <Section {...sidebar} title="프로젝트 없음">
+            <Section
+              {...sidebar}
+              title="프로젝트 없음"
+              expanded={!arrangement.isCollapsed(collapseKey.unassigned(host.serverId))}
+              onToggle={() => arrangement.toggle(collapseKey.unassigned(host.serverId))}
+            >
               {rows(unassigned)}
             </Section>
           )}
@@ -269,12 +381,78 @@ function HostSection({ host, ...sidebar }: Sidebar & { host: PluginHostSummary }
   )
 }
 
+function ToolbarButton({
+  theme,
+  layout,
+  label,
+  onPress
+}: RowProps & { label: string; onPress: () => void }) {
+  const [active, setActive] = useState(false)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      onHoverIn={() => setActive(true)}
+      onHoverOut={() => setActive(false)}
+      onFocus={() => setActive(true)}
+      onBlur={() => setActive(false)}
+      style={{
+        minHeight: layout.compact ? 44 : 28,
+        paddingHorizontal: 8,
+        justifyContent: 'center'
+      }}
+    >
+      <Text
+        style={{
+          color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
+          fontSize: layout.compact ? 14 : 12
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
 export function HostSidebar(props: Sidebar) {
-  const hosts = useHosts()
+  const arrangement = useArrangement()
+  const [editing, setEditing] = useState(false)
+  const hosts = applyOrder(useHosts(), (host) => host.serverId, arrangement.hostOrder)
+  const hostKeys = hosts.map((host) => host.serverId)
+  const toolbar = { theme: props.theme, layout: props.layout }
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-      {hosts.map((host) => (
-        <HostSection key={host.serverId} host={host} {...props} />
+      <View style={[styles.line, styles.toolbar, { paddingHorizontal: props.layout.compact ? 4 : 8 }]}>
+        {editing && (
+          <ToolbarButton {...toolbar} label="기본 순서로" onPress={arrangement.resetOrder} />
+        )}
+        <ToolbarButton
+          {...toolbar}
+          label={editing ? '완료' : '순서 편집'}
+          onPress={() => setEditing(!editing)}
+        />
+      </View>
+      {arrangement.failure && (
+        <View style={[styles.line, { paddingHorizontal: 12, gap: 4 }]}>
+          <Text style={{ flex: 1, color: props.theme.colors.statusDanger, fontSize: 12 }}>
+            {arrangement.failure}
+          </Text>
+          <ToolbarButton {...toolbar} label="다시 시도" onPress={() => void arrangement.retry()} />
+        </View>
+      )}
+      {hosts.map((host, index) => (
+        <HostSection
+          key={host.serverId}
+          host={host}
+          arrangement={arrangement}
+          order={{
+            editing,
+            move: (step) => arrangement.moveHost(hostKeys, index, step),
+            first: index === 0,
+            last: index === hosts.length - 1
+          }}
+          {...props}
+        />
       ))}
     </ScrollView>
   )
@@ -282,6 +460,7 @@ export function HostSidebar(props: Sidebar) {
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center' },
+  toolbar: { justifyContent: 'flex-end' },
   branch: { marginLeft: 47, borderLeftWidth: 1, paddingLeft: 4, marginBottom: 4 },
   selection: { position: 'absolute', left: 0, width: 3, height: 20, borderRadius: 2 },
   dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 }
