@@ -68,44 +68,6 @@ function onMoveAction(reorder: Reorder | undefined) {
   }
 }
 
-function KeyboardMove({
-  theme,
-  reorder,
-  size,
-  shown,
-  onFocusChange
-}: Pick<Sidebar, 'theme'> & {
-  reorder: Reorder
-  size: number
-  shown: boolean
-  onFocusChange: (focused: boolean) => void
-}) {
-  const buttons = [
-    { name: 'ArrowUp', label: '위로 옮기기', to: reorder.index - 1 },
-    { name: 'ArrowDown', label: '아래로 옮기기', to: reorder.index + 1 }
-  ].filter(({ to }) => to >= 0 && to < reorder.count)
-  // 웹은 accessibilityActions를 키보드로 실행할 방법이 없어서, 포커스가 들어왔을 때만 너비를 주는 버튼으로 대신한다.
-  return buttons.map(({ name, label, to }) => (
-    <Pressable
-      key={name}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onFocus={() => onFocusChange(true)}
-      onBlur={() => onFocusChange(false)}
-      onPress={() => reorder.move(reorder.index, to)}
-      style={{
-        width: shown ? 24 : 0,
-        minHeight: size,
-        overflow: 'hidden',
-        justifyContent: 'center',
-        alignItems: 'center'
-      }}
-    >
-      <Icon name={name} size={14} color={theme.colors.foreground} />
-    </Pressable>
-  ))
-}
-
 // RN 타입은 cursor로 auto·pointer만 허용하지만 react-native-web은 CSS 값을 그대로 넘긴다.
 const grabCursor = (dragging: boolean) =>
   Platform.OS === 'web' ? ({ cursor: dragging ? 'grabbing' : 'grab' } as unknown as ViewStyle) : null
@@ -170,7 +132,7 @@ function Section({
   children: ReactNode
 }) {
   const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState<'title' | 'create' | 'move' | null>(null)
+  const [focused, setFocused] = useState<'title' | 'create' | null>(null)
   const { colors } = theme
   const { compact } = layout
   const showCreate = !compact && !!onCreate && empty
@@ -276,15 +238,6 @@ function Section({
             </Text>
           )}
         </Pressable>
-        {reorder?.handle && (
-          <KeyboardMove
-            theme={theme}
-            reorder={reorder}
-            size={size}
-            shown={focused === 'title' || focused === 'move'}
-            onFocusChange={(next) => setFocused(next ? 'move' : null)}
-          />
-        )}
         <Grip
           theme={theme}
           handle={reorder?.handle ?? null}
@@ -526,15 +479,6 @@ function WorkspaceRow({
           onFocusChange={(next) => setFocused(next ? 'button' : null)}
           onPress={() => setPanel(panel ? null : { kind: 'menu' })}
         />
-        {reorder.handle && (
-          <KeyboardMove
-            theme={theme}
-            reorder={reorder}
-            size={32}
-            shown={focused !== null}
-            onFocusChange={(next) => setFocused(next ? 'button' : null)}
-          />
-        )}
         <Grip
           theme={theme}
           handle={reorder.handle}
