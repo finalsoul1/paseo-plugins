@@ -5,6 +5,7 @@ const KEEP = 1000;
 
 interface State {
   opened: string[];
+  seeded: boolean;
 }
 
 // 데스크톱과 휴대폰 앱이 같은 워크스페이스를 동시에 처음 열 수 있어서, 한 번 열었는지는 데몬 파일 하나에 기록한다.
@@ -14,10 +15,10 @@ export function createAutoOpenStore(path: string) {
   async function load(): Promise<State> {
     try {
       const state = JSON.parse(await readFile(path, "utf8")) as Partial<State>;
-      return { opened: state.opened ?? [] };
+      return { opened: state.opened ?? [], seeded: state.seeded ?? false };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      return { opened: [] };
+      return { opened: [], seeded: false };
     }
   }
 
@@ -34,12 +35,19 @@ export function createAutoOpenStore(path: string) {
   }
 
   return {
-    opened: () => serial(async () => (await load()).opened),
+    seed: (workspaceIds: string[]) =>
+      serial(async () => {
+        const state = await load();
+        if (state.seeded) return state.opened;
+        const opened = [...new Set([...state.opened, ...workspaceIds])].slice(-KEEP);
+        await save({ opened, seeded: true });
+        return opened;
+      }),
     claim: (workspaceId: string) =>
       serial(async () => {
         const state = await load();
         if (state.opened.includes(workspaceId)) return false;
-        await save({ opened: [...state.opened, workspaceId].slice(-KEEP) });
+        await save({ ...state, opened: [...state.opened, workspaceId].slice(-KEEP) });
         return true;
       }),
   };

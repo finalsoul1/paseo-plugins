@@ -1,4 +1,5 @@
 export { createAutoOpenStore } from "./auto-open";
+export { documentTitle, listDocuments } from "./documents";
 export {
   createRefsService,
   EMPTY_META,

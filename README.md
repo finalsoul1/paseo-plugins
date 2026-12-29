@@ -14,7 +14,7 @@
 | `plugins/paseo-aside` | 모든 에이전트에 Aside MCP 서버 두 개를 넣는다. `aside`는 사용자 브라우저 조작, `aside-memory`는 Aside 메모리와 Context Awareness 활동 기록 조회(읽기 전용)다. `~/.local/bin/aside`에 Aside CLI가 있어야 하고, provider 자체 MCP 설정에 같은 이름의 서버가 있으면 지워야 한다. |
 | `plugins/paseo-appearance` | `client/appearance.json`에 적어 둔 글꼴·크기 등 모양 설정을 앱 로드 시 맞춘다. 파일을 고치면 `paseo plugin reload paseo-appearance`로 반영한다. |
 | `packages/paseo-ui-kit` | 플러그인들이 같이 쓰는 client UI와 웹 단축키. 단독으로 설치하는 플러그인이 아니다. |
-| `packages/paseo-workspace-context` | 워크스페이스 대화에 나온 티켓·링크와 워크스페이스의 티켓을 Explorer 「참조」 패널에 모아 보여 주는 라이브러리. 검색과 처음 볼 때 열기를 포함한다. 참조 종류와 조회 방법은 쓰는 플러그인이 어댑터로 정한다. 단독으로 설치하는 플러그인이 아니다. |
+| `packages/paseo-workspace-context` | 워크스페이스 대화에 나온 티켓·링크와 워크스페이스의 티켓, 지금 보는 세션의 상태, 에이전트가 쓴 문서를 Explorer 「참조」 패널에 모아 보여 주는 라이브러리. 검색과 새 워크스페이스에서 자동으로 열기를 포함한다. 참조 종류와 조회 방법은 쓰는 플러그인이 어댑터로 정한다. 단독으로 설치하는 플러그인이 아니다. |
 
 ## 테마
 

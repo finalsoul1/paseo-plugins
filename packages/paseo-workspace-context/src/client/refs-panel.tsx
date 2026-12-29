@@ -1,13 +1,18 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, useRpc, useWorkspace, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, useRpc, useWorkspace, useWorkspaceLayout, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, Text, View, type TextInput } from "react-native";
 import { Button, isOnTop, LoadingText, PRESSED_OPACITY, SearchInput, SPACE, tint, useHover } from "paseo-ui-kit";
-import { getWorkspaceRefs, LINK_KIND, matchesSearch, type ChecklistItem, type Ref } from "../shared";
+import { getWorkspaceRefs, LINK_KIND, matchesSearch, type ChecklistItem, type Document, type Ref } from "../shared";
+import { SessionSection } from "./session";
+import { shortTime } from "./time";
 
 // 앱은 숨긴 워크스페이스 화면도 마운트해 둘 수 있다. 숨은 패널이 조회하지 않도록 보이는지 주기적으로 확인한다.
 const VISIBILITY_POLL_MS = 2_000;
+// 구역마다 최근 항목만 먼저 보여 준다. 다 펼치면 아래 구역까지 한참 내려가야 한다.
+const COLLAPSED_COUNT = 6;
+const BADGE_COLOR = { danger: "statusDanger", warning: "statusWarning", success: "statusSuccess" } as const;
 
 export interface RefsPanelOptions {
   // 상태 표시. 조회 실패는 패널이 먼저 「불러오지 못함」으로 보여 주므로 여기로 오지 않는다.
@@ -17,6 +22,7 @@ export interface RefsPanelOptions {
   emptyPinnedText?: string;
   emptyMentionedText?: string;
   checklistLabel?: string;
+  showSession?: boolean;
 }
 
 function useOnScreen(ref: { current: unknown }): boolean {
@@ -38,6 +44,7 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
     emptyPinnedText = "이 워크스페이스에 고정된 참조가 없습니다",
     emptyMentionedText = "대화에 나온 티켓이 없습니다",
     checklistLabel = "체크리스트",
+    showSession = false,
   } = options;
 
   function RefState({ item, theme }: { item: Ref; theme: PluginTheme }) {
@@ -75,6 +82,12 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
           <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: SPACE.sm }}>
             <Text style={{ ...muted, fontWeight: "600" }}>{item.label}</Text>
             <RefState item={item} theme={theme} />
+            {item.badges.map((badge) => (
+              <Text key={badge.label} style={{ color: theme.colors[BADGE_COLOR[badge.tone]], fontSize: 12, fontWeight: "600" }}>
+                {badge.label}
+              </Text>
+            ))}
+            {item.stale ? <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>갱신 실패</Text> : null}
             {fresh ? <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>방금</Text> : null}
             {item.guessed ? <Text style={{ color: theme.colors.statusWarning, fontSize: 12 }}>추정</Text> : null}
             {showMentions && item.mentions > 1 ? <Text style={muted}>{item.mentions}회</Text> : null}
@@ -104,13 +117,15 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
     const root = useRef<ScrollView>(null);
     const shown = useOnScreen(root);
     const [refreshing, setRefreshing] = useState(false);
+    const [refreshError, setRefreshError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
     const searchInput = useRef<TextInput>(null);
     // 턴이 시작하거나 끝나면 statusEnteredAt 이 바뀐다. 그때만 새로 받고, 턴 도중에는 묻지 않는다.
-    const queryKey = ["refs", workspaceId, workspace?.statusEnteredAt];
+    const turnKey = workspace?.statusEnteredAt ?? null;
+    const queryKey = ["refs", workspaceId, turnKey];
     const query = useQuery({
       queryKey,
-      queryFn: () => fetchRefs({ workspaceId, title: workspace!.title, directory: workspace!.directory, refresh: false }),
+      queryFn: () => fetchRefs({ workspaceId, title: workspace!.title, directory: workspace!.directory, turnKey, refresh: false }),
       enabled: !!workspace && shown,
       placeholderData: keepPreviousData,
       staleTime: Infinity,
@@ -120,26 +135,43 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
     const refresh = async () => {
       if (!workspace) return;
       setRefreshing(true);
+      setRefreshError(null);
       try {
-        queryClient.setQueryData(queryKey, await fetchRefs({ workspaceId, title: workspace.title, directory: workspace.directory, refresh: true }));
+        queryClient.setQueryData(queryKey, await fetchRefs({ workspaceId, title: workspace.title, directory: workspace.directory, turnKey, refresh: true }));
+      } catch (error) {
+        setRefreshError(error instanceof Error ? error.message : String(error));
       } finally {
         setRefreshing(false);
       }
     };
     const styles = useMemo(() => panelStyles(theme), [theme]);
-    const data = query.data;
+    // 새 턴의 조회가 실패하면 query.data 가 비므로, 마지막으로 받은 목록을 계속 보여 준다.
+    const received = useRef(query.data);
+    if (query.data) received.current = query.data;
+    const data = query.data ?? received.current;
+    const errorText = refreshError ?? query.error?.message;
+    const refreshButton = (
+      <Button theme={theme} variant="tertiary" icon="RefreshCw" loading={refreshing} accessibilityLabel="참조 새로 모으기" onPress={() => void refresh()} />
+    );
     const searching = search.trim() !== "";
     const matches = (ref: Ref) => matchesSearch(search, ref.label, ref.title);
     const pinned = data?.pinned.filter(matches) ?? [];
     const tickets = data?.mentioned.filter((ref) => ref.kind !== LINK_KIND && matches(ref)) ?? [];
     const links = data?.mentioned.filter((ref) => ref.kind === LINK_KIND && matches(ref)) ?? [];
+    const documents = data?.documents.filter((document) => matchesSearch(search, document.path, document.title)) ?? [];
     const checklistItems = data?.checklist?.items.filter((item) => matchesSearch(search, item.id, item.title)) ?? [];
-    const nothingFound = searching && pinned.length + tickets.length + links.length + checklistItems.length === 0;
+    const nothingFound = searching && pinned.length + tickets.length + links.length + documents.length + checklistItems.length === 0;
 
     return (
       <ScrollView ref={root} style={styles.screen} contentContainerStyle={{ padding: layout.compact ? SPACE.md : SPACE.lg, gap: SPACE.xl }}>
+        {showSession ? <SessionSection workspaceId={workspaceId} theme={theme} shown={shown} /> : null}
         {query.isLoading ? <LoadingText theme={theme} label="참조 모으는 중" /> : null}
-        {query.error ? <Text style={styles.error}>{query.error.message}</Text> : null}
+        {errorText ? (
+          <View style={styles.headingRow}>
+            <Text style={{ ...styles.error, flex: 1 }}>{errorText}</Text>
+            {data ? null : refreshButton}
+          </View>
+        ) : null}
         {data ? (
           <>
             <SearchInput
@@ -151,6 +183,7 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
               accessibilityLabel="참조 검색"
               shortcutHint={false}
             />
+            {data.incomplete ? <Text style={styles.warning}>대화 일부를 읽지 못해 빠진 참조가 있을 수 있습니다</Text> : null}
             {nothingFound ? <Text style={styles.muted}>검색 결과가 없습니다</Text> : null}
             {!searching || pinned.length > 0 ? (
               <View style={styles.section}>
@@ -164,31 +197,32 @@ export function createRefsPanel(options: RefsPanelOptions = {}): ComponentType<P
             {data.checklist && checklistItems.length > 0 ? (
               <Checklist label={checklistLabel} items={checklistItems} allItems={data.checklist.items} path={data.checklist.path} theme={theme} />
             ) : null}
+            {documents.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.heading}>에이전트가 쓴 문서 {documents.length}</Text>
+                <Collapsible items={documents} theme={theme} expanded={searching} label="문서">
+                  {(document) => <DocumentRow key={document.path} document={document} workspaceId={workspaceId} theme={theme} />}
+                </Collapsible>
+              </View>
+            ) : null}
             {!searching || tickets.length > 0 ? (
               <View style={styles.section}>
                 <View style={styles.headingRow}>
                   <Text style={styles.heading}>대화에 나온 티켓 {tickets.length}</Text>
-                  <Button
-                    theme={theme}
-                    variant="tertiary"
-                    icon="RefreshCw"
-                    loading={refreshing}
-                    accessibilityLabel="참조 새로 모으기"
-                    onPress={() => void refresh()}
-                  />
+                  {refreshButton}
                 </View>
                 {tickets.length === 0 ? <Text style={styles.muted}>{emptyMentionedText}</Text> : null}
-                {tickets.map((ref) => (
-                  <RefRow key={ref.key} item={ref} theme={theme} showMentions turnStartedAt={data.turnStartedAt} />
-                ))}
+                <Collapsible items={tickets} theme={theme} expanded={searching} label="티켓">
+                  {(ref) => <RefRow key={ref.key} item={ref} theme={theme} showMentions turnStartedAt={data.turnStartedAt} />}
+                </Collapsible>
               </View>
             ) : null}
             {links.length > 0 ? (
               <View style={styles.section}>
                 <Text style={styles.heading}>대화에 나온 링크 {links.length}</Text>
-                {links.map((ref) => (
-                  <RefRow key={ref.key} item={ref} theme={theme} showMentions turnStartedAt={data.turnStartedAt} />
-                ))}
+                <Collapsible items={links} theme={theme} expanded={searching} label="링크">
+                  {(ref) => <RefRow key={ref.key} item={ref} theme={theme} showMentions turnStartedAt={data.turnStartedAt} />}
+                </Collapsible>
               </View>
             ) : null}
           </>
@@ -206,7 +240,73 @@ function panelStyles(theme: PluginTheme) {
     heading: { color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" as const, marginBottom: SPACE.xs },
     muted: { color: theme.colors.foregroundMuted, fontSize: 12 },
     error: { color: theme.colors.statusDanger, fontSize: 12 },
+    warning: { color: theme.colors.statusWarning, fontSize: 12 },
   };
+}
+
+function Collapsible<T>({ items, theme, expanded, label, children }: { items: T[]; theme: PluginTheme; expanded: boolean; label: string; children: (item: T) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const all = expanded || open;
+  const hidden = items.length - COLLAPSED_COUNT;
+  return (
+    <>
+      {(all ? items : items.slice(0, COLLAPSED_COUNT)).map(children)}
+      {hidden > 0 && !expanded ? (
+        <View style={{ alignItems: "flex-start", marginLeft: -SPACE.md }}>
+          <Button
+            theme={theme}
+            variant="tertiary"
+            label={open ? "접기" : `${hidden}개 더 보기`}
+            accessibilityLabel={open ? `${label} 접기` : `${label} ${hidden}개 더 보기`}
+            onPress={() => setOpen(!open)}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function DocumentRow({ document, workspaceId, theme }: { document: Document; workspaceId: string; theme: PluginTheme }) {
+  const [hovered, hoverProps] = useHover();
+  const layout = useWorkspaceLayout(workspaceId);
+  const segments = document.path.split("/");
+  const name = segments[segments.length - 1];
+  const folder = segments.slice(0, -1).slice(-3).join("/");
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${document.title ?? name} 문서 열기`}
+      onPress={() => layout.open({ panelId: "paseo/file", params: { path: document.path } })}
+      {...hoverProps}
+      style={({ pressed }) => ({
+        gap: 2,
+        paddingVertical: SPACE.xs + 2,
+        paddingHorizontal: SPACE.sm,
+        marginHorizontal: -SPACE.sm,
+        borderRadius: 6,
+        backgroundColor: hovered ? tint(theme.colors.foreground, 0.06, theme.colors.surface1) : "transparent",
+        opacity: pressed ? PRESSED_OPACITY : 1,
+      })}
+    >
+      <View style={{ flexDirection: "row", gap: SPACE.sm }}>
+        <Text numberOfLines={1} style={{ ...muted, flex: 1, fontWeight: "600" }}>
+          {name}
+        </Text>
+        <Text style={muted}>{shortTime(document.writtenAt, Date.now())}</Text>
+      </View>
+      {document.title ? (
+        <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 13 }}>
+          {document.title}
+        </Text>
+      ) : null}
+      {folder ? (
+        <Text numberOfLines={1} style={muted}>
+          {folder}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
 }
 
 // 펼친 본문의 틀이다. render 가 없으면 받은 글을 평문으로 보여 준다.
