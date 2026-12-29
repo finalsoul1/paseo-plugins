@@ -549,11 +549,12 @@ function HostSection({
     arrangement.moveProject(host.serverId, projectKeys, from, to)
 
   function workspaces(projectKey: string, group: string) {
-    const recent = prompted.get(projectKey) ?? []
-    if (arrangement.workspaceSort === 'created') return created.get(projectKey) ?? []
+    const byCreation = created.get(projectKey) ?? []
+    if (arrangement.workspaceSort === 'created') return byCreation
+    // 옮긴 적 없는 워크스페이스는 생성일순으로 둔다. 최근 프롬프트순이면 프롬프트를 보낼 때마다 수동 목록이 움직인다.
     if (arrangement.workspaceSort === 'manual')
-      return applyOrder(recent, (ref) => ref.key, arrangement.workspaceOrder(group))
-    return recent
+      return applyOrder(byCreation, (ref) => ref.key, arrangement.workspaceOrder(group))
+    return prompted.get(projectKey) ?? []
   }
 
   const unassigned = workspaces('', unassignedGroup(host.serverId))
