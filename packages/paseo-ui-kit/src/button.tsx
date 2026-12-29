@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { PRESSED_OPACITY, useHover } from "./hover";
 import { SPACE } from "./space";
