@@ -32,22 +32,22 @@ function originOf({ background, labels }: AgentEntry["agent"]): Origin {
 }
 
 function toHistoryAgent({ agent, project }: AgentEntry): HistoryAgent {
-  const branch = project.checkout.currentBranch;
+  const branch = project?.checkout.currentBranch ?? null;
   return {
     id: agent.id,
     title: agent.title?.trim() || null,
-    workspace: project.workspaceName?.trim() || null,
+    workspace: project?.workspaceName?.trim() || null,
     branch,
     status: agent.status,
     archived: !!agent.archivedAt,
     requiresAttention: !!agent.requiresAttention,
-    projectKey: project.projectKey,
-    projectName: project.projectName,
+    projectKey: project?.projectKey ?? "none",
+    projectName: project?.projectName ?? "프로젝트 없음",
     provider: agent.provider,
     origin: originOf(agent),
     createdAt: Date.parse(agent.createdAt),
     updatedAt: Date.parse(agent.updatedAt),
-    searchText: [agent.title, project.projectName, project.workspaceName, branch, agent.cwd, ...Object.values(agent.labels)]
+    searchText: [agent.title, project?.projectName, project?.workspaceName, branch, agent.cwd, ...Object.values(agent.labels)]
       .filter(Boolean)
       .join("\n")
       .toLowerCase(),
