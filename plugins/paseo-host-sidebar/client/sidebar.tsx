@@ -552,9 +552,19 @@ function HostSection({
   function workspaces(projectKey: string, group: string) {
     const byCreation = created.get(projectKey) ?? []
     if (arrangement.workspaceSort === 'created') return byCreation
-    // 옮긴 적 없는 워크스페이스는 생성일순으로 둔다. 최근 프롬프트순이면 프롬프트를 보낼 때마다 수동 목록이 움직인다.
-    if (arrangement.workspaceSort === 'manual')
-      return applyOrder(byCreation, (ref) => ref.key, arrangement.workspaceOrder(group))
+    // 옮긴 적 없는 워크스페이스는 생성일순으로 맨 위에 둔다. 최근 프롬프트순이면 프롬프트를 보낼 때마다 수동 목록이 움직인다.
+    if (arrangement.workspaceSort === 'manual') {
+      const order = arrangement.workspaceOrder(group)
+      const placed = new Set(order)
+      return [
+        ...byCreation.filter((ref) => !placed.has(ref.key)),
+        ...applyOrder(
+          byCreation.filter((ref) => placed.has(ref.key)),
+          (ref) => ref.key,
+          order
+        )
+      ]
+    }
     return prompted.get(projectKey) ?? []
   }
 
