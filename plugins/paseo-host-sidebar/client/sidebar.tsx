@@ -10,7 +10,7 @@ import {
   type WorkspaceRef
 } from '@getpaseo/plugin/client'
 import { Icon } from '@getpaseo/plugin/client/ui'
-import { useState, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   Platform,
   Pressable,
@@ -262,6 +262,41 @@ function Section({
   )
 }
 
+let minute = Date.now()
+const minuteListeners = new Set<() => void>()
+let minuteTimer: ReturnType<typeof setInterval> | undefined
+
+function subscribeMinute(listener: () => void) {
+  minuteListeners.add(listener)
+  if (!minuteTimer) {
+    minute = Date.now()
+    minuteTimer = setInterval(() => {
+      minute = Date.now()
+      minuteListeners.forEach((notify) => notify())
+    }, 60_000)
+  }
+  return () => {
+    minuteListeners.delete(listener)
+    if (minuteListeners.size > 0) return
+    clearInterval(minuteTimer)
+    minuteTimer = undefined
+  }
+}
+
+const useNow = () => useSyncExternalStore(subscribeMinute, () => minute)
+
+function timeAgo(iso: string, now: number) {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000))
+  if (Number.isNaN(minutes)) return null
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d`
+  return `${Math.floor(days / 7)}w`
+}
+
 function WorkspaceRow({
   reference,
   reorder,
@@ -273,6 +308,7 @@ function WorkspaceRow({
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState<'row' | 'move' | null>(null)
   const workspace = useWorkspace(reference)
+  const now = useNow()
   if (!workspace) return null
 
   const { colors } = theme
@@ -287,6 +323,13 @@ function WorkspaceRow({
     waiting: colors.accent,
     done: colors.foregroundMuted
   }[workspace.indicator]
+  const age = workspace.lastPromptAt && timeAgo(workspace.lastPromptAt, now)
+  const diff =
+    workspace.diffStat && workspace.diffStat.additions + workspace.diffStat.deletions > 0
+      ? workspace.diffStat
+      : null
+  const hasDetails = !!workspace.branch || !!diff || workspace.labels.length > 0
+  const meta = { color: colors.foregroundMuted, fontSize: layout.compact ? 12 : 11 }
 
   return (
     <View
@@ -306,7 +349,9 @@ function WorkspaceRow({
         onFocus={() => setFocused('row')}
         onBlur={() => setFocused(null)}
         accessibilityState={{ selected }}
-        accessibilityLabel={[title, workspace.indicatorLabel].filter(Boolean).join(', ')}
+        accessibilityLabel={[title, workspace.indicatorLabel, workspace.branch]
+          .filter(Boolean)
+          .join(', ')}
         accessibilityActions={moveActions(reorder)}
         onAccessibilityAction={onMoveAction(reorder)}
         onPress={() => navigation.openWorkspace(reference)}
@@ -322,26 +367,62 @@ function WorkspaceRow({
         ]}
       >
         {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
-        <View
-          style={[
-            styles.dot,
-            {
-              backgroundColor: indicator,
-              opacity: !layout.compact && workspace.indicator === 'done' ? 0.65 : 1
-            }
-          ]}
-        />
-        <Text
-          numberOfLines={1}
-          style={{
-            flex: 1,
-            color: colors.foreground,
-            fontSize: layout.compact ? 14 : 13,
-            fontWeight: highlight ? '600' : '400'
-          }}
-        >
-          {title}
-        </Text>
+        <View style={{ flex: 1, paddingVertical: 4 }}>
+          <View style={styles.line}>
+            <View
+              style={[
+                styles.dot,
+                {
+                  backgroundColor: indicator,
+                  opacity: !layout.compact && workspace.indicator === 'done' ? 0.65 : 1
+                }
+              ]}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                color: colors.foreground,
+                fontSize: layout.compact ? 14 : 13,
+                fontWeight: highlight ? '600' : '400'
+              }}
+            >
+              {title}
+            </Text>
+            {age ? <Text style={[meta, styles.age]}>{age}</Text> : null}
+          </View>
+          {hasDetails && (
+            <View style={[styles.line, styles.details]}>
+              {!!workspace.branch && (
+                <View style={[styles.line, styles.branchName]}>
+                  <Icon
+                    name={workspace.kind === 'worktree' ? 'FolderGit2' : 'GitBranch'}
+                    size={11}
+                    color={colors.foregroundMuted}
+                  />
+                  <Text numberOfLines={1} style={[meta, styles.shrink]}>
+                    {workspace.branch}
+                  </Text>
+                </View>
+              )}
+              {diff && (
+                <Text style={meta}>
+                  <Text style={{ color: colors.statusSuccess }}>+{diff.additions}</Text>{' '}
+                  <Text style={{ color: colors.statusDanger }}>-{diff.deletions}</Text>
+                </Text>
+              )}
+              {workspace.labels.map((label) => (
+                <Text
+                  key={label}
+                  numberOfLines={1}
+                  style={[meta, styles.label, { borderColor: colors.border }]}
+                >
+                  {label}
+                </Text>
+              ))}
+            </View>
+          )}
+        </View>
       </Pressable>
       {reorder.handle && (
         <KeyboardMove
@@ -811,5 +892,10 @@ const styles = StyleSheet.create({
   toolbar: { justifyContent: 'flex-end' },
   branch: { marginLeft: 47, borderLeftWidth: 1, paddingLeft: 4, marginBottom: 4 },
   selection: { position: 'absolute', left: 0, width: 3, height: 20, borderRadius: 2 },
-  dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 }
+  dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
+  age: { marginLeft: 8, fontVariant: ['tabular-nums'] },
+  details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 1, marginLeft: 14 },
+  branchName: { gap: 3, flexShrink: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  label: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, maxWidth: 120 }
 })
