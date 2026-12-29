@@ -11,7 +11,14 @@ import {
 } from '@getpaseo/plugin/client'
 import type { WorkspaceIndicator } from '@getpaseo/plugin'
 import { Icon } from '@getpaseo/plugin/client/ui'
-import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import {
   Platform,
   Pressable,
@@ -31,7 +38,9 @@ import {
   type ProjectSort,
   type WorkspaceSort
 } from './arrangement'
+import { AgentLines, AgentSummary, useWorkspaceAgents } from './agents'
 import { DragList, type DragHandle } from './drag'
+import { DOT_SPACE, indicatorLabels, metaText, StatusDot, urgency } from './status'
 import { useWebOutsidePress } from './web'
 
 type Sidebar = PluginSidebarViewProps
@@ -131,53 +140,6 @@ function Grip({
     >
       <Icon name="GripVertical" size={14} color={theme.colors.foregroundMuted} />
     </View>
-  )
-}
-
-const indicatorLabels: Record<WorkspaceIndicator, string> = {
-  needs_input: '입력 필요',
-  failed: '실패',
-  running: '실행 중',
-  waiting: '대기 중',
-  attention: '확인 필요',
-  done: '완료'
-}
-
-// 사용자가 손대야 하는 상태일수록 앞에 둔다. done은 볼 일이 없어서 접힌 줄에 점을 그리지 않는다.
-const urgency: readonly WorkspaceIndicator[] = [
-  'needs_input',
-  'failed',
-  'running',
-  'waiting',
-  'attention'
-]
-
-function StatusDot({
-  theme,
-  layout,
-  indicator,
-  style
-}: RowProps & { indicator: WorkspaceIndicator; style?: ViewStyle }) {
-  const { colors } = theme
-  const color = {
-    failed: colors.statusDanger,
-    needs_input: colors.statusWarning,
-    attention: colors.statusSuccess,
-    running: colors.statusSuccess,
-    waiting: colors.accent,
-    done: colors.foregroundMuted
-  }[indicator]
-  // attention(끝났지만 아직 안 본 것)은 실행 중과 같은 색이라 속을 비운 고리로 구분한다.
-  const ring = indicator === 'attention'
-  return (
-    <View
-      style={[
-        styles.dot,
-        ring ? { borderWidth: 1.5, borderColor: color } : { backgroundColor: color },
-        { opacity: !layout.compact && indicator === 'done' ? 0.65 : 1 },
-        style
-      ]}
-    />
   )
 }
 
@@ -404,6 +366,12 @@ function WorkspaceRow({
   const [focused, setFocused] = useState<'row' | 'move' | null>(null)
   const workspace = useWorkspace(reference)
   const now = useNow()
+  const agents = useWorkspaceAgents(reference)
+  const [agentsOpen, setAgentsOpen] = useState(false)
+  // 요약이 사라지면 펼침도 닫는다. 남겨 두면 다음에 요약이 생길 때 누르지 않아도 목록이 펼쳐진 채로 나온다.
+  useEffect(() => {
+    if (!agents.notable) setAgentsOpen(false)
+  }, [agents.notable])
   if (!workspace) return null
 
   const { colors } = theme
@@ -416,14 +384,14 @@ function WorkspaceRow({
       ? workspace.diffStat
       : null
   const hasDetails = !!workspace.branch || !!diff || workspace.labels.length > 0
-  const meta = { color: colors.foregroundMuted, fontSize: layout.compact ? 12 : 11 }
+  const meta = metaText(theme, layout)
+  const rowPadding = layout.compact ? 40 : 12
 
   return (
     <View
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       style={[
-        styles.line,
         {
           marginRight: layout.compact ? 0 : 8,
           marginBottom: layout.compact ? 0 : 2,
@@ -432,93 +400,122 @@ function WorkspaceRow({
         }
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        onFocus={() => setFocused('row')}
-        onBlur={() => setFocused(null)}
-        accessibilityState={{ selected }}
-        accessibilityLabel={[title, workspace.indicatorLabel, workspace.branch]
-          .filter(Boolean)
-          .join(', ')}
-        accessibilityActions={moveActions(reorder)}
-        onAccessibilityAction={onMoveAction(reorder)}
-        onPress={() => navigation.openWorkspace(reference)}
-        style={({ pressed }) => [
-          styles.line,
-          {
-            flex: 1,
-            paddingLeft: layout.compact ? 40 : 12,
-            paddingRight: reorder.handle ? 0 : 12,
-            minHeight: layout.compact ? 44 : 32,
-            opacity: pressed ? 0.7 : 1
-          }
-        ]}
-      >
-        {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
-        <View style={{ flex: 1, paddingVertical: 7 }}>
-          <View style={styles.line}>
-            <StatusDot theme={theme} layout={layout} indicator={workspace.indicator} />
-            <Text
-              numberOfLines={1}
-              style={{
-                flex: 1,
-                color: colors.foreground,
-                fontSize: layout.compact ? 14 : 13,
-                fontWeight: highlight ? '600' : '400'
-              }}
-            >
-              {title}
-            </Text>
-            {age ? <Text style={[meta, styles.age]}>{age}</Text> : null}
-          </View>
-          {hasDetails && (
-            <View style={[styles.line, styles.details]}>
-              {!!workspace.branch && (
-                <View style={[styles.line, styles.branchName]}>
-                  <Icon
-                    name={workspace.kind === 'worktree' ? 'FolderGit2' : 'GitBranch'}
-                    size={11}
-                    color={colors.foregroundMuted}
-                  />
-                  <Text numberOfLines={1} style={[meta, styles.shrink]}>
-                    {workspace.branch}
-                  </Text>
-                </View>
-              )}
-              {diff && (
-                <Text style={meta}>
-                  <Text style={{ color: colors.statusSuccess }}>+{diff.additions}</Text>{' '}
-                  <Text style={{ color: colors.statusDanger }}>-{diff.deletions}</Text>
-                </Text>
-              )}
-              {workspace.labels.map((label) => (
-                <Text
-                  key={label}
-                  numberOfLines={1}
-                  style={[meta, styles.label, { borderColor: colors.border }]}
-                >
-                  {label}
-                </Text>
-              ))}
+      <View style={styles.line}>
+        <Pressable
+          accessibilityRole="button"
+          onFocus={() => setFocused('row')}
+          onBlur={() => setFocused(null)}
+          accessibilityState={{ selected }}
+          accessibilityLabel={[title, workspace.indicatorLabel, workspace.branch]
+            .filter(Boolean)
+            .join(', ')}
+          accessibilityActions={moveActions(reorder)}
+          onAccessibilityAction={onMoveAction(reorder)}
+          onPress={() => navigation.openWorkspace(reference)}
+          style={({ pressed }) => [
+            styles.line,
+            {
+              flex: 1,
+              paddingLeft: rowPadding,
+              paddingRight: reorder.handle ? 0 : 12,
+              minHeight: layout.compact ? 44 : 32,
+              opacity: pressed ? 0.7 : 1
+            }
+          ]}
+        >
+          {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
+          <View style={{ flex: 1, paddingVertical: 7 }}>
+            <View style={styles.line}>
+              <StatusDot theme={theme} layout={layout} indicator={workspace.indicator} />
+              <Text
+                numberOfLines={1}
+                style={{
+                  flex: 1,
+                  color: colors.foreground,
+                  fontSize: layout.compact ? 14 : 13,
+                  fontWeight: highlight ? '600' : '400'
+                }}
+              >
+                {title}
+              </Text>
+              {age ? <Text style={[meta, styles.age]}>{age}</Text> : null}
             </View>
-          )}
-        </View>
-      </Pressable>
-      {reorder.handle && (
-        <KeyboardMove
+            {hasDetails && (
+              <View style={[styles.line, styles.details]}>
+                {!!workspace.branch && (
+                  <View style={[styles.line, styles.branchName]}>
+                    <Icon
+                      name={workspace.kind === 'worktree' ? 'FolderGit2' : 'GitBranch'}
+                      size={11}
+                      color={colors.foregroundMuted}
+                    />
+                    <Text numberOfLines={1} style={[meta, styles.shrink]}>
+                      {workspace.branch}
+                    </Text>
+                  </View>
+                )}
+                {diff && (
+                  <Text style={meta}>
+                    <Text style={{ color: colors.statusSuccess }}>+{diff.additions}</Text>{' '}
+                    <Text style={{ color: colors.statusDanger }}>-{diff.deletions}</Text>
+                  </Text>
+                )}
+                {workspace.labels.map((label) => (
+                  <Text
+                    key={label}
+                    numberOfLines={1}
+                    style={[meta, styles.label, { borderColor: colors.border }]}
+                  >
+                    {label}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </View>
+        </Pressable>
+        {reorder.handle && (
+          <KeyboardMove
+            theme={theme}
+            reorder={reorder}
+            size={32}
+            shown={focused !== null}
+            onFocusChange={(next) => setFocused(next ? 'move' : null)}
+          />
+        )}
+        <Grip
           theme={theme}
-          reorder={reorder}
+          handle={reorder.handle}
+          visible={hovered || reorder.dragging}
+          dragging={reorder.dragging}
           size={32}
-          shown={focused !== null}
-          onFocusChange={(next) => setFocused(next ? 'move' : null)}
         />
+      </View>
+      {agents.notable && (
+        <View
+          style={{
+            paddingLeft: rowPadding + DOT_SPACE,
+            paddingBottom: 6,
+            alignItems: 'flex-start'
+          }}
+        >
+          <AgentSummary
+            theme={theme}
+            layout={layout}
+            count={agents.agents.length}
+            total={agents.total}
+            expanded={agentsOpen}
+            onToggle={() => setAgentsOpen(!agentsOpen)}
+          />
+        </View>
       )}
-      <Grip
+      <AgentLines
         theme={theme}
-        handle={reorder.handle}
-        visible={hovered || reorder.dragging}
-        dragging={reorder.dragging}
-        size={32}
+        layout={layout}
+        agents={agents.agents}
+        expanded={agents.notable && agentsOpen}
+        report={agents.report}
+        indent={rowPadding + DOT_SPACE}
+        onOpen={navigation.openAgent}
       />
     </View>
   )
@@ -1049,10 +1046,9 @@ const styles = StyleSheet.create({
   toolbar: { justifyContent: 'flex-end' },
   branch: { marginLeft: 47, borderLeftWidth: 1, paddingLeft: 4, marginBottom: 4 },
   selection: { position: 'absolute', left: 0, width: 3, height: 20, borderRadius: 2 },
-  dot: { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
   badge: { position: 'absolute', top: -1, right: -3, marginRight: 0 },
   age: { marginLeft: 8, fontVariant: ['tabular-nums'] },
-  details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 3, marginLeft: 14 },
+  details: { flexWrap: 'wrap', columnGap: 8, rowGap: 2, marginTop: 3, marginLeft: DOT_SPACE },
   branchName: { gap: 3, flexShrink: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   label: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, maxWidth: 120 }
