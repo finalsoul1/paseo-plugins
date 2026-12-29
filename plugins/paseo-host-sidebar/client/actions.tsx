@@ -6,7 +6,7 @@ import {
   type WorkspaceRef
 } from '@getpaseo/plugin/client'
 import type { PluginWorkspaceSnapshot } from '@getpaseo/plugin'
-import { copyText, Icon, TextInput } from '@getpaseo/plugin/client/ui'
+import { copyText, Icon, TextInput, useToast } from '@getpaseo/plugin/client/ui'
 import { useRef, useState, type ReactNode } from 'react'
 import {
   KeyboardAvoidingView,
@@ -256,14 +256,17 @@ export function ActionPanel({
   onConfirm: (force: boolean) => void
 }) {
   const paseo = usePaseo()
+  const toast = useToast()
   const meta = metaText(theme, layout)
   const row = { theme, layout }
   const close = () => setPanel(null)
   const fail = (message: string) => (error: unknown) =>
     setPanel({ kind: 'error', message: message + reason(error) })
-  const copy = (text: string) => {
+  const copy = (text: string, done: string) => {
     close()
-    copyText(text).catch(fail('복사하지 못했습니다: '))
+    copyText(text)
+      .then(() => toast.show(done, { variant: 'success' }))
+      .catch(fail('복사하지 못했습니다: '))
   }
   // 플러그인 스냅샷에는 provider 세션 id가 없어서 에이전트 정보를 한 번 더 받는다.
   const copySession = (agent: AgentRef) => {
@@ -278,6 +281,7 @@ export function ActionPanel({
         if (!id) throw new Error('세션이 아직 시작되지 않았습니다.')
         return copyText(id)
       })
+      .then(() => toast.show('세션 ID를 복사했습니다.', { variant: 'success' }))
       .catch(fail('세션 ID를 복사하지 못했습니다: '))
   }
   const current = workspace.title || workspace.name
@@ -313,20 +317,20 @@ export function ActionPanel({
                 {...row}
                 icon="Copy"
                 label="브랜치 이름 복사"
-                onPress={() => copy(workspace.branch!)}
+                onPress={() => copy(workspace.branch!, '브랜치 이름을 복사했습니다.')}
               />
             )}
             <Action
               {...row}
               icon="Copy"
               label="경로 복사"
-              onPress={() => copy(workspace.directory)}
+              onPress={() => copy(workspace.directory, '경로를 복사했습니다.')}
             />
             <Action
               {...row}
               icon="Copy"
               label="워크스페이스 ID 복사"
-              onPress={() => copy(workspace.id)}
+              onPress={() => copy(workspace.id, '워크스페이스 ID를 복사했습니다.')}
             />
             {agents.map((agent) => (
               <SessionAction
