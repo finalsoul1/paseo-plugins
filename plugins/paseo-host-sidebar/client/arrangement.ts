@@ -3,15 +3,30 @@ import { useSettings } from '@getpaseo/plugin/client'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
+export const projectSorts = ['name', 'activity', 'manual'] as const
+export const workspaceSorts = ['lastPrompt', 'created', 'manual'] as const
+export type ProjectSort = (typeof projectSorts)[number]
+export type WorkspaceSort = (typeof workspaceSorts)[number]
+
 const ArrangementSchema = z.object({
   collapsed: z.array(z.string()).default([]),
   hostOrder: z.array(z.string()).default([]),
-  projectOrder: z.record(z.string(), z.array(z.string())).default({})
+  projectSort: z.enum(projectSorts).default('name'),
+  projectOrder: z.record(z.string(), z.array(z.string())).default({}),
+  workspaceSort: z.enum(workspaceSorts).default('lastPrompt'),
+  workspaceOrder: z.record(z.string(), z.array(z.string())).default({})
 })
 
 type Arrangement = z.output<typeof ArrangementSchema>
 
-const EMPTY: Arrangement = { collapsed: [], hostOrder: [], projectOrder: {} }
+const EMPTY: Arrangement = {
+  collapsed: [],
+  hostOrder: [],
+  projectSort: 'name',
+  projectOrder: {},
+  workspaceSort: 'lastPrompt',
+  workspaceOrder: {}
+}
 
 const arrangementSettings = defineSettings({
   id: 'layout',
@@ -26,7 +41,7 @@ export const collapseKey = {
   unassigned: (serverId: string) => 'unassigned:' + serverId
 }
 
-export type Step = -1 | 1
+export const unassignedGroup = (serverId: string) => 'unassigned:' + serverId
 
 export function applyOrder<T>(
   items: readonly T[],
@@ -42,12 +57,12 @@ export function applyOrder<T>(
 
 function move(
   visible: readonly string[],
-  index: number,
-  step: Step,
+  from: number,
+  to: number,
   stored: readonly string[]
 ): string[] {
   const next = [...visible]
-  ;[next[index], next[index + step]] = [next[index + step], next[index]]
+  next.splice(to, 0, ...next.splice(from, 1))
   // 오프라인 호스트의 프로젝트처럼 지금 목록에 없는 항목의 자리를 지우지 않는다.
   return [...next, ...stored.filter((value) => !visible.includes(value))]
 }
@@ -105,21 +120,38 @@ export function useArrangement() {
       }))
     },
     hostOrder: arrangement.hostOrder,
+    projectSort: arrangement.projectSort,
+    workspaceSort: arrangement.workspaceSort,
     projectOrder: (serverId: string) => arrangement.projectOrder[serverId] ?? [],
-    moveHost(visible: readonly string[], index: number, step: Step) {
-      update((current) => ({ ...current, hostOrder: move(visible, index, step, current.hostOrder) }))
+    workspaceOrder: (group: string) => arrangement.workspaceOrder[group] ?? [],
+    setProjectSort(projectSort: ProjectSort) {
+      update((current) => ({ ...current, projectSort }))
     },
-    moveProject(serverId: string, visible: readonly string[], index: number, step: Step) {
+    setWorkspaceSort(workspaceSort: WorkspaceSort) {
+      update((current) => ({ ...current, workspaceSort }))
+    },
+    moveHost(visible: readonly string[], from: number, to: number) {
+      update((current) => ({ ...current, hostOrder: move(visible, from, to, current.hostOrder) }))
+    },
+    moveProject(serverId: string, visible: readonly string[], from: number, to: number) {
       update((current) => ({
         ...current,
+        projectSort: 'manual',
         projectOrder: {
           ...current.projectOrder,
-          [serverId]: move(visible, index, step, current.projectOrder[serverId] ?? [])
+          [serverId]: move(visible, from, to, current.projectOrder[serverId] ?? [])
         }
       }))
     },
-    resetOrder() {
-      update((current) => ({ ...current, hostOrder: [], projectOrder: {} }))
+    moveWorkspace(group: string, visible: readonly string[], from: number, to: number) {
+      update((current) => ({
+        ...current,
+        workspaceSort: 'manual',
+        workspaceOrder: {
+          ...current.workspaceOrder,
+          [group]: move(visible, from, to, current.workspaceOrder[group] ?? [])
+        }
+      }))
     }
   }
 }

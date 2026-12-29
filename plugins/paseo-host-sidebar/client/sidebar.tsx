@@ -10,53 +10,110 @@ import {
   type WorkspaceRef
 } from '@getpaseo/plugin/client'
 import { Icon } from '@getpaseo/plugin/client/ui'
-import { Children, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { applyOrder, collapseKey, useArrangement, type ArrangementState, type Step } from './arrangement'
+import { useState, type ReactNode } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent
+} from 'react-native'
+import {
+  applyOrder,
+  collapseKey,
+  unassignedGroup,
+  useArrangement,
+  type ArrangementState,
+  type ProjectSort,
+  type WorkspaceSort
+} from './arrangement'
+import { DragList, type DragHandle } from './drag'
 
 type Sidebar = PluginSidebarViewProps
 type RowProps = Pick<Sidebar, 'theme' | 'layout'>
-type Order = { editing: boolean; move: (step: Step) => void; first: boolean; last: boolean }
+type Reorder = {
+  handle: DragHandle
+  dragging: boolean
+  index: number
+  count: number
+  move: (from: number, to: number) => void
+}
 
-function MoveButton({
+const moveActions = (reorder: Reorder) =>
+  [
+    reorder.index > 0 && { name: 'moveUp', label: '위로 옮기기' },
+    reorder.index < reorder.count - 1 && { name: 'moveDown', label: '아래로 옮기기' }
+  ].filter((action) => !!action)
+
+function onMoveAction(reorder: Reorder | undefined) {
+  if (!reorder) return undefined
+  return (event: AccessibilityActionEvent) => {
+    const step = event.nativeEvent.actionName === 'moveUp' ? -1 : 1
+    reorder.move(reorder.index, reorder.index + step)
+  }
+}
+
+function KeyboardMove({
   theme,
+  reorder,
   size,
-  name,
-  label,
-  onPress
+  shown,
+  onFocusChange
 }: Pick<Sidebar, 'theme'> & {
+  reorder: Reorder
   size: number
-  name: string
-  label: string
-  onPress?: () => void
+  shown: boolean
+  onFocusChange: (focused: boolean) => void
 }) {
-  const [active, setActive] = useState(false)
-  const { colors } = theme
-  return (
+  const buttons = [
+    { name: 'ArrowUp', label: '위로 옮기기', to: reorder.index - 1 },
+    { name: 'ArrowDown', label: '아래로 옮기기', to: reorder.index + 1 }
+  ].filter(({ to }) => to >= 0 && to < reorder.count)
+  // 웹은 accessibilityActions를 키보드로 실행할 방법이 없어서, 포커스가 들어왔을 때만 너비를 주는 버튼으로 대신한다.
+  return buttons.map(({ name, label, to }) => (
     <Pressable
+      key={name}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !onPress }}
-      disabled={!onPress}
-      onPress={onPress}
-      onHoverIn={() => setActive(true)}
-      onHoverOut={() => setActive(false)}
-      onFocus={() => setActive(true)}
-      onBlur={() => setActive(false)}
+      onFocus={() => onFocusChange(true)}
+      onBlur={() => onFocusChange(false)}
+      onPress={() => reorder.move(reorder.index, to)}
       style={{
-        width: size,
+        width: shown ? 24 : 0,
+        minHeight: size,
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center'
+      }}
+    >
+      <Icon name={name} size={14} color={theme.colors.foreground} />
+    </Pressable>
+  ))
+}
+
+function Grip({
+  theme,
+  handle,
+  visible,
+  size
+}: Pick<Sidebar, 'theme'> & { handle: DragHandle; visible: boolean; size: number }) {
+  if (!handle) return null
+  return (
+    <View
+      {...handle}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: 20,
         minHeight: size,
         justifyContent: 'center',
         alignItems: 'center',
-        opacity: onPress ? 1 : 0.35
+        opacity: visible ? 1 : 0
       }}
     >
-      <Icon
-        name={name}
-        size={16}
-        color={onPress && active ? colors.foreground : colors.foregroundMuted}
-      />
-    </Pressable>
+      <Icon name="GripVertical" size={14} color={theme.colors.foregroundMuted} />
+    </View>
   )
 }
 
@@ -65,36 +122,35 @@ function Section({
   layout,
   title,
   host,
+  empty = false,
   expanded,
   onToggle,
   onCreate,
-  order,
+  reorder,
   children
 }: RowProps & {
   title: string
   host?: boolean
+  empty?: boolean
   expanded: boolean
   onToggle: () => void
   onCreate?: () => void
-  order?: Order
+  reorder?: Reorder
   children: ReactNode
 }) {
-  const editing = order?.editing ?? false
   const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState<'title' | 'create' | null>(null)
+  const [focused, setFocused] = useState<'title' | 'create' | 'move' | null>(null)
   const { colors } = theme
   const { compact } = layout
-  const empty = !compact && !!onCreate && Children.count(children) === 0
+  const showCreate = !compact && !!onCreate && empty
   const paddingLeft = compact ? (host ? 12 : 24) : host ? 8 : 12
   const size = compact ? 44 : host ? 36 : 32
-  const color = empty && !hovered && !focused ? colors.foregroundMuted : colors.foreground
-  const hoverProps = {
-    onHoverIn: () => setHovered(true),
-    onHoverOut: () => setHovered(false)
-  }
+  const color = showCreate && !hovered && !focused ? colors.foregroundMuted : colors.foreground
   return (
     <View style={!compact && { marginTop: host ? 8 : 4 }}>
       <View
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
         style={[
           styles.line,
           compact && host && { borderTopWidth: 1, borderColor: colors.border },
@@ -106,17 +162,18 @@ function Section({
         ]}
       >
         <Pressable
-          {...hoverProps}
           onFocus={() => setFocused('title')}
           onBlur={() => setFocused(null)}
           accessibilityRole="button"
-          accessibilityLabel={empty && !editing ? title + '에 워크스페이스 만들기' : title}
-          accessibilityState={empty ? (editing ? { disabled: true } : undefined) : { expanded }}
-          onPress={empty ? (editing ? undefined : onCreate) : onToggle}
+          accessibilityLabel={showCreate ? title + '에 워크스페이스 만들기' : title}
+          accessibilityState={showCreate ? undefined : { expanded }}
+          accessibilityActions={reorder ? moveActions(reorder) : undefined}
+          onAccessibilityAction={onMoveAction(reorder)}
+          onPress={showCreate ? onCreate : onToggle}
           style={[styles.line, { flex: 1, minHeight: size, paddingLeft }]}
         >
           <View style={{ width: 16, alignItems: 'center' }}>
-            {!empty && (
+            {!showCreate && (
               <Icon
                 name={expanded ? 'ChevronDown' : 'ChevronRight'}
                 size={compact ? 16 : 14}
@@ -129,7 +186,7 @@ function Section({
               <Icon
                 name={host ? 'Monitor' : 'Folder'}
                 size={host ? 16 : 15}
-                color={empty ? colors.foregroundMuted : colors.accent}
+                color={showCreate ? colors.foregroundMuted : colors.accent}
               />
             </View>
           )}
@@ -139,34 +196,30 @@ function Section({
               color,
               marginLeft: compact ? 4 : 8,
               flex: 1,
-              fontWeight: empty ? '500' : '600',
+              fontWeight: showCreate ? '500' : '600',
               fontSize: compact || host ? 14 : 13
             }}
           >
             {title}
           </Text>
         </Pressable>
-        {editing && order && (
-          <>
-            <MoveButton
-              theme={theme}
-              size={size}
-              name="ArrowUp"
-              label={title + ' 위로 옮기기'}
-              onPress={order.first ? undefined : () => order.move(-1)}
-            />
-            <MoveButton
-              theme={theme}
-              size={size}
-              name="ArrowDown"
-              label={title + ' 아래로 옮기기'}
-              onPress={order.last ? undefined : () => order.move(1)}
-            />
-          </>
+        {reorder?.handle && (
+          <KeyboardMove
+            theme={theme}
+            reorder={reorder}
+            size={size}
+            shown={focused === 'title' || focused === 'move'}
+            onFocusChange={(next) => setFocused(next ? 'move' : null)}
+          />
         )}
-        {onCreate && !empty && !editing && (
+        <Grip
+          theme={theme}
+          handle={reorder?.handle ?? null}
+          visible={hovered || !!reorder?.dragging}
+          size={size}
+        />
+        {onCreate && !showCreate && (
           <Pressable
-            {...hoverProps}
             onFocus={() => setFocused('create')}
             onBlur={() => setFocused(null)}
             accessibilityRole="button"
@@ -195,13 +248,14 @@ function Section({
 
 function WorkspaceRow({
   reference,
+  reorder,
   active,
   navigation,
   theme,
   layout
-}: Sidebar & { reference: WorkspaceRef }) {
+}: Sidebar & { reference: WorkspaceRef; reorder: Reorder }) {
   const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
+  const [focused, setFocused] = useState<'row' | 'move' | null>(null)
   const workspace = useWorkspace(reference)
   if (!workspace) return null
 
@@ -219,64 +273,106 @@ function WorkspaceRow({
   }[workspace.indicator]
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      accessibilityState={{ selected }}
-      accessibilityLabel={[title, workspace.indicatorLabel].filter(Boolean).join(', ')}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      onPress={() => navigation.openWorkspace(reference)}
-      style={({ pressed }) => [
+    <View
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      style={[
         styles.line,
         {
-          paddingLeft: layout.compact ? 40 : 12,
           marginRight: layout.compact ? 0 : 8,
           borderRadius: layout.compact ? 0 : 6,
-          paddingRight: 12,
-          minHeight: layout.compact ? 44 : 32,
-          backgroundColor:
-            selected || pressed || hovered || focused ? colors.surface2 : 'transparent'
+          backgroundColor: selected || hovered || focused ? colors.surface2 : 'transparent'
         }
       ]}
     >
-      {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
-      <View
-        style={[
-          styles.dot,
+      <Pressable
+        accessibilityRole="button"
+        onFocus={() => setFocused('row')}
+        onBlur={() => setFocused(null)}
+        accessibilityState={{ selected }}
+        accessibilityLabel={[title, workspace.indicatorLabel].filter(Boolean).join(', ')}
+        accessibilityActions={moveActions(reorder)}
+        onAccessibilityAction={onMoveAction(reorder)}
+        onPress={() => navigation.openWorkspace(reference)}
+        style={({ pressed }) => [
+          styles.line,
           {
-            backgroundColor: indicator,
-            opacity: !layout.compact && workspace.indicator === 'done' ? 0.65 : 1
+            flex: 1,
+            paddingLeft: layout.compact ? 40 : 12,
+            paddingRight: reorder.handle ? 0 : 12,
+            minHeight: layout.compact ? 44 : 32,
+            opacity: pressed ? 0.7 : 1
           }
         ]}
-      />
-      <Text
-        numberOfLines={1}
-        style={{
-          flex: 1,
-          color: colors.foreground,
-          fontSize: layout.compact ? 14 : 13,
-          fontWeight: highlight ? '600' : '400'
-        }}
       >
-        {title}
-      </Text>
-    </Pressable>
+        {highlight && <View style={[styles.selection, { backgroundColor: colors.accent }]} />}
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor: indicator,
+              opacity: !layout.compact && workspace.indicator === 'done' ? 0.65 : 1
+            }
+          ]}
+        />
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            color: colors.foreground,
+            fontSize: layout.compact ? 14 : 13,
+            fontWeight: highlight ? '600' : '400'
+          }}
+        >
+          {title}
+        </Text>
+      </Pressable>
+      {reorder.handle && (
+        <KeyboardMove
+          theme={theme}
+          reorder={reorder}
+          size={32}
+          shown={focused !== null}
+          onFocusChange={(next) => setFocused(next ? 'move' : null)}
+        />
+      )}
+      <Grip theme={theme} handle={reorder.handle} visible={hovered || reorder.dragging} size={32} />
+    </View>
+  )
+}
+
+function WorkspaceList({
+  refs,
+  group,
+  arrangement,
+  ...sidebar
+}: Sidebar & { refs: readonly WorkspaceRef[]; group: string; arrangement: ArrangementState }) {
+  const keys = refs.map((ref) => ref.key)
+  const move = (from: number, to: number) => arrangement.moveWorkspace(group, keys, from, to)
+  return (
+    <DragList items={refs} keyOf={(ref) => ref.key} enabled={!sidebar.layout.compact} onMove={move}>
+      {(ref, index, handle, dragging) => (
+        <WorkspaceRow
+          reference={ref}
+          reorder={{ handle, dragging, index, count: refs.length, move }}
+          {...sidebar}
+        />
+      )}
+    </DragList>
   )
 }
 
 function ProjectSection({
   project,
   arrangement,
-  order,
-  children,
+  reorder,
+  refs,
   ...sidebar
 }: Sidebar & {
   project: ProjectRef
   arrangement: ArrangementState
-  order: Order
-  children: ReactNode
+  reorder: Reorder
+  refs: readonly WorkspaceRef[]
 }) {
   const snapshot = useProject(project)
   if (!snapshot) return null
@@ -285,12 +381,13 @@ function ProjectSection({
     <Section
       {...sidebar}
       title={snapshot.displayName || snapshot.rootPath}
+      empty={refs.length === 0}
       expanded={!arrangement.isCollapsed(key)}
       onToggle={() => arrangement.toggle(key)}
       onCreate={() => sidebar.navigation.openProject(project)}
-      order={order}
+      reorder={reorder}
     >
-      {children}
+      <WorkspaceList refs={refs} group={project.key} arrangement={arrangement} {...sidebar} />
     </Section>
   )
 }
@@ -302,35 +399,59 @@ const connectionLabels = {
   error: '연결 오류'
 }
 
+const byProject = (workspace: { project: ProjectRef | null }) => workspace.project?.key ?? ''
+
+function newerFirst(left: string | null, right: string | null) {
+  if (left === right) return 0
+  if (left === null) return 1
+  if (right === null) return -1
+  return right.localeCompare(left)
+}
+
+// 오래된 호스트는 createdAt을 주지 않으므로, 그때는 최근 프롬프트순으로 대신한다.
+const byCreatedAt = (
+  a: { createdAt: string | null; lastPromptAt: string | null },
+  b: { createdAt: string | null; lastPromptAt: string | null }
+) => newerFirst(a.createdAt, b.createdAt) || newerFirst(a.lastPromptAt, b.lastPromptAt)
+
 function HostSection({
   host,
   arrangement,
-  order,
+  reorder,
   ...sidebar
-}: Sidebar & { host: PluginHostSummary; arrangement: ArrangementState; order: Order }) {
+}: Sidebar & { host: PluginHostSummary; arrangement: ArrangementState; reorder: Reorder }) {
   const hosts = [host.serverId]
-  const projects = applyOrder(
-    useProjects({ hosts, orderBy: 'displayName' }),
-    (project) => project.key,
-    arrangement.projectOrder(host.serverId)
-  )
+  const byName = useProjects({ hosts, orderBy: 'displayName' })
+  const byPrompt = useWorkspaces({ hosts, groupBy: byProject, orderBy: ['lastPromptAt', 'desc'] })
+  const byCreated = useWorkspaces({ hosts, groupBy: byProject, orderBy: byCreatedAt })
+  const prompted = new Map(byPrompt.map((group) => [group.key, group.items]))
+  const created = new Map(byCreated.map((group) => [group.key, group.items]))
+
+  const projectOrder = {
+    name: [],
+    // 그룹은 정렬된 워크스페이스에서 처음 나온 순서로 만들어지므로, 최근 프롬프트순 그룹 순서가 곧 프로젝트의 최근 활동순이다.
+    activity: byPrompt.map((group) => group.key),
+    manual: arrangement.projectOrder(host.serverId)
+  }[arrangement.projectSort]
+  const projects = applyOrder(byName, (project) => project.key, projectOrder)
   const projectKeys = projects.map((project) => project.key)
-  const groups = useWorkspaces({
-    hosts,
-    groupBy: (workspace) => workspace.project?.key ?? '',
-    orderBy: ['lastPromptAt', 'desc']
-  })
-  const byProject = new Map(groups.map((group) => [group.key, group.items]))
-  const unassigned = byProject.get('') ?? []
+  const moveProject = (from: number, to: number) =>
+    arrangement.moveProject(host.serverId, projectKeys, from, to)
+
+  function workspaces(projectKey: string, group: string) {
+    const recent = prompted.get(projectKey) ?? []
+    if (arrangement.workspaceSort === 'created') return created.get(projectKey) ?? []
+    if (arrangement.workspaceSort === 'manual')
+      return applyOrder(recent, (ref) => ref.key, arrangement.workspaceOrder(group))
+    return recent
+  }
+
+  const unassigned = workspaces('', unassignedGroup(host.serverId))
   const note = {
     color: sidebar.theme.colors.foregroundMuted,
     paddingLeft: 40,
     paddingVertical: 6,
     fontSize: 12
-  }
-
-  function rows(items: readonly WorkspaceRef[]) {
-    return items.map((item) => <WorkspaceRow key={item.key} reference={item} {...sidebar} />)
   }
 
   return (
@@ -340,28 +461,28 @@ function HostSection({
       title={host.label || host.serverId}
       expanded={!arrangement.isCollapsed(collapseKey.host(host.serverId))}
       onToggle={() => arrangement.toggle(collapseKey.host(host.serverId))}
-      order={order}
+      reorder={reorder}
     >
       {host.status !== 'online' ? (
         <Text style={note}>{connectionLabels[host.status]}</Text>
       ) : (
         <>
-          {projects.map((project, index) => (
-            <ProjectSection
-              key={project.key}
-              project={project}
-              arrangement={arrangement}
-              order={{
-                editing: order.editing,
-                move: (step) => arrangement.moveProject(host.serverId, projectKeys, index, step),
-                first: index === 0,
-                last: index === projects.length - 1
-              }}
-              {...sidebar}
-            >
-              {rows(byProject.get(project.key) ?? [])}
-            </ProjectSection>
-          ))}
+          <DragList
+            items={projects}
+            keyOf={(project) => project.key}
+            enabled={!sidebar.layout.compact}
+            onMove={moveProject}
+          >
+            {(project, index, handle, dragging) => (
+              <ProjectSection
+                project={project}
+                arrangement={arrangement}
+                refs={workspaces(project.key, project.key)}
+                reorder={{ handle, dragging, index, count: projects.length, move: moveProject }}
+                {...sidebar}
+              />
+            )}
+          </DragList>
           {unassigned.length > 0 && (
             <Section
               {...sidebar}
@@ -369,10 +490,15 @@ function HostSection({
               expanded={!arrangement.isCollapsed(collapseKey.unassigned(host.serverId))}
               onToggle={() => arrangement.toggle(collapseKey.unassigned(host.serverId))}
             >
-              {rows(unassigned)}
+              <WorkspaceList
+                refs={unassigned}
+                group={unassignedGroup(host.serverId)}
+                arrangement={arrangement}
+                {...sidebar}
+              />
             </Section>
           )}
-          {!projects.length && !groups.length && (
+          {!projects.length && !byPrompt.length && (
             <Text style={note}>프로젝트와 워크스페이스가 없습니다.</Text>
           )}
         </>
@@ -381,31 +507,56 @@ function HostSection({
   )
 }
 
-function ToolbarButton({
+const projectSortLabels: Record<ProjectSort, string> = {
+  name: '이름',
+  activity: '최근 활동',
+  manual: '수동'
+}
+
+const workspaceSortLabels: Record<WorkspaceSort, string> = {
+  lastPrompt: '최근 프롬프트',
+  created: '생성일',
+  manual: '수동'
+}
+
+function TextButton({
   theme,
   layout,
   label,
+  selected,
+  accessibilityLabel,
   onPress
-}: RowProps & { label: string; onPress: () => void }) {
+}: RowProps & {
+  label: string
+  selected?: boolean
+  accessibilityLabel?: string
+  onPress: () => void
+}) {
   const [active, setActive] = useState(false)
+  const { colors } = theme
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
       onHoverIn={() => setActive(true)}
       onHoverOut={() => setActive(false)}
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
       style={{
-        minHeight: layout.compact ? 44 : 28,
+        minHeight: layout.compact ? 44 : 26,
         paddingHorizontal: 8,
-        justifyContent: 'center'
+        borderRadius: 6,
+        justifyContent: 'center',
+        backgroundColor: selected ? colors.surface2 : 'transparent'
       }}
     >
       <Text
         style={{
-          color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
-          fontSize: layout.compact ? 14 : 12
+          color: selected || active ? colors.foreground : colors.foregroundMuted,
+          fontSize: layout.compact ? 14 : 12,
+          fontWeight: selected ? '600' : '400'
         }}
       >
         {label}
@@ -414,46 +565,106 @@ function ToolbarButton({
   )
 }
 
-export function HostSidebar(props: Sidebar) {
-  const arrangement = useArrangement()
-  const [editing, setEditing] = useState(false)
-  const hosts = applyOrder(useHosts(), (host) => host.serverId, arrangement.hostOrder)
-  const hostKeys = hosts.map((host) => host.serverId)
-  const toolbar = { theme: props.theme, layout: props.layout }
+function SortOptions<Value extends string>({
+  title,
+  labels,
+  value,
+  onChange,
+  ...row
+}: RowProps & {
+  title: string
+  labels: Record<Value, string>
+  value: Value
+  onChange: (value: Value) => void
+}) {
+  const values = Object.keys(labels) as Value[]
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-      <View style={[styles.line, styles.toolbar, { paddingHorizontal: props.layout.compact ? 4 : 8 }]}>
-        {editing && (
-          <ToolbarButton {...toolbar} label="기본 순서로" onPress={arrangement.resetOrder} />
-        )}
-        <ToolbarButton
-          {...toolbar}
-          label={editing ? '완료' : '순서 편집'}
-          onPress={() => setEditing(!editing)}
+    <View style={[styles.line, { flexWrap: 'wrap', gap: 2 }]}>
+      <Text style={{ width: 72, color: row.theme.colors.foregroundMuted, fontSize: 12 }}>
+        {title}
+      </Text>
+      {values.map((option) => (
+        <TextButton
+          key={option}
+          {...row}
+          label={labels[option]}
+          accessibilityLabel={title + ' 정렬 ' + labels[option]}
+          selected={option === value}
+          onPress={() => onChange(option)}
+        />
+      ))}
+    </View>
+  )
+}
+
+function SortBox({ arrangement, ...row }: RowProps & { arrangement: ArrangementState }) {
+  const [open, setOpen] = useState(false)
+  const summary =
+    projectSortLabels[arrangement.projectSort] + ' · ' + workspaceSortLabels[arrangement.workspaceSort]
+  return (
+    <View style={{ paddingHorizontal: row.layout.compact ? 4 : 8 }}>
+      <View style={[styles.line, styles.toolbar]}>
+        <TextButton
+          {...row}
+          label={'정렬: ' + summary}
+          accessibilityLabel={'정렬 설정, ' + summary}
+          onPress={() => setOpen(!open)}
         />
       </View>
+      {open && (
+        <View style={{ paddingHorizontal: 8, paddingBottom: 4, gap: 2 }}>
+          <SortOptions
+            {...row}
+            title="프로젝트"
+            labels={projectSortLabels}
+            value={arrangement.projectSort}
+            onChange={arrangement.setProjectSort}
+          />
+          <SortOptions
+            {...row}
+            title="워크스페이스"
+            labels={workspaceSortLabels}
+            value={arrangement.workspaceSort}
+            onChange={arrangement.setWorkspaceSort}
+          />
+        </View>
+      )}
+    </View>
+  )
+}
+
+export function HostSidebar(props: Sidebar) {
+  const arrangement = useArrangement()
+  const hosts = applyOrder(useHosts(), (host) => host.serverId, arrangement.hostOrder)
+  const hostKeys = hosts.map((host) => host.serverId)
+  const moveHost = (from: number, to: number) => arrangement.moveHost(hostKeys, from, to)
+  const row = { theme: props.theme, layout: props.layout }
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
+      <SortBox {...row} arrangement={arrangement} />
       {arrangement.failure && (
         <View style={[styles.line, { paddingHorizontal: 12, gap: 4 }]}>
           <Text style={{ flex: 1, color: props.theme.colors.statusDanger, fontSize: 12 }}>
             {arrangement.failure}
           </Text>
-          <ToolbarButton {...toolbar} label="다시 시도" onPress={() => void arrangement.retry()} />
+          <TextButton {...row} label="다시 시도" onPress={() => void arrangement.retry()} />
         </View>
       )}
-      {hosts.map((host, index) => (
-        <HostSection
-          key={host.serverId}
-          host={host}
-          arrangement={arrangement}
-          order={{
-            editing,
-            move: (step) => arrangement.moveHost(hostKeys, index, step),
-            first: index === 0,
-            last: index === hosts.length - 1
-          }}
-          {...props}
-        />
-      ))}
+      <DragList
+        items={hosts}
+        keyOf={(host) => host.serverId}
+        enabled={!props.layout.compact}
+        onMove={moveHost}
+      >
+        {(host, index, handle, dragging) => (
+          <HostSection
+            host={host}
+            arrangement={arrangement}
+            reorder={{ handle, dragging, index, count: hosts.length, move: moveHost }}
+            {...props}
+          />
+        )}
+      </DragList>
     </ScrollView>
   )
 }
