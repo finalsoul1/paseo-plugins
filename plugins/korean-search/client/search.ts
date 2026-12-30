@@ -90,9 +90,9 @@ export function addHangulSearch(): () => void {
     .then((matcher) => {
       if (disposed) return;
       if (matcher) restore = patchMatcher(matcher);
-      else console.warn("[paseo-command-k-ime] Could not find the app's search module. Initial-consonant and partial-syllable search is off.");
+      else console.warn("[korean-search] Could not find the app's search module. Initial-consonant and partial-syllable search is off.");
     })
-    .catch((error: unknown) => console.warn("[paseo-command-k-ime] Could not turn on initial-consonant and partial-syllable search.", error));
+    .catch((error: unknown) => console.warn("[korean-search] Could not turn on initial-consonant and partial-syllable search.", error));
   return () => {
     disposed = true;
     restore();

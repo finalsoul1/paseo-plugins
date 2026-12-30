@@ -1,5 +1,5 @@
 {
-  "id": "paseo-command-k-ime",
+  "id": "korean-search",
   "name": "Korean search for ⌘K",
   "description": "Searches the Command Center as you type Korean, and matches initial consonants and partly typed syllables.",
   "requirements": {
