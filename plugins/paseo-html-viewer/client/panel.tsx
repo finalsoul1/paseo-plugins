@@ -1,11 +1,14 @@
 import { useFileText, useFileUrl, type PluginFile, type PluginFilePanelProps } from "@getpaseo/plugin/client";
 import { DocumentFrame, Loading } from "@getpaseo/plugin/client/ui";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, Text, View, type TextInput } from "react-native";
-import { SPACE } from "paseo-ui-kit";
+import { isShown, SPACE } from "paseo-ui-kit";
 import { buildDocument, type FrameEvent } from "./document";
 import { FindBar } from "./find-bar";
-import { HtmlFrame, postToFrame, selectAll, useFindShortcut, useFrameEvents, type FrameElement } from "./web";
+import { HtmlFrame, postToFrame, selectAll, setFrameVisible, useFindShortcut, useFrameEvents, useShownChange, type FrameElement } from "./web";
+
+// 패널이 다시 마운트돼도 보던 위치로 돌아가도록 모듈 범위에 둔다. 앱을 다시 시작하면 비워진다.
+const scrollPositions = new Map<string, { x: number; y: number }>();
 
 interface FindResult {
   total: number;
@@ -18,7 +21,8 @@ export function HtmlPanel(props: PluginFilePanelProps) {
   return <WebPanel {...props} />;
 }
 
-function WebPanel({ file, theme }: PluginFilePanelProps) {
+function WebPanel({ file, theme, workspaceId }: PluginFilePanelProps) {
+  const scrollKey = `${workspaceId}:${file.path}`;
   const text = useFileText(file);
   const html = text.status === "ready" ? text.text : null;
   const srcDoc = useMemo(() => (html === null ? null : buildDocument(html)), [html]);
@@ -26,6 +30,9 @@ function WebPanel({ file, theme }: PluginFilePanelProps) {
   const containerRef = useRef<View>(null);
   const frameRef = useRef<FrameElement | null>(null);
   const inputRef = useRef<TextInput>(null);
+  const readyRef = useRef(false);
+  const nextRestoreId = useRef(0);
+  const pendingRestoreId = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<FindResult | null>(null);
@@ -62,18 +69,63 @@ function WebPanel({ file, theme }: PluginFilePanelProps) {
 
   const step = (delta: 1 | -1) => postToFrame(frameRef.current, { type: "step", delta });
 
+  useLayoutEffect(() => {
+    readyRef.current = false;
+    pendingRestoreId.current = null;
+    setFrameVisible(frameRef.current, !scrollPositions.has(scrollKey));
+  }, [srcDoc, scrollKey]);
+
+  const restoreScroll = () => {
+    if (!readyRef.current || pendingRestoreId.current !== null || !isShown(containerRef.current)) return;
+    const saved = scrollPositions.get(scrollKey);
+    if (!saved) {
+      setFrameVisible(frameRef.current, true);
+      return;
+    }
+    // 숨겼던 탭의 스크롤이 0으로 초기화되어도 복원이 끝날 때까지 문서 위치가 보이지 않게 한다.
+    setFrameVisible(frameRef.current, false);
+    const requestId = ++nextRestoreId.current;
+    pendingRestoreId.current = requestId;
+    postToFrame(frameRef.current, { type: "restore-scroll", requestId, ...saved });
+  };
+
   useFrameEvents(frameRef, (event: FrameEvent) => {
     if (event.type === "open-find") {
       openFind();
     } else if (event.type === "result") {
       setResult({ total: event.total, current: event.current });
-    } else if (event.type === "ready" && open && query) {
-      // 파일이 바뀌어 문서를 다시 그렸다. 보던 순번을 유지해서 다시 찾는다.
-      postToFrame(frameRef.current, { type: "search", query, index: result?.current });
+    } else if (event.type === "scroll") {
+      if (!readyRef.current || pendingRestoreId.current !== null || !isShown(containerRef.current)) return;
+      scrollPositions.set(scrollKey, { x: event.x, y: event.y });
+    } else if (event.type === "scroll-restored") {
+      if (event.requestId !== pendingRestoreId.current || !isShown(containerRef.current)) return;
+      pendingRestoreId.current = null;
+      scrollPositions.set(scrollKey, { x: event.x, y: event.y });
+      setFrameVisible(frameRef.current, true);
+    } else if (event.type === "ready") {
+      readyRef.current = true;
+      restoreScroll();
+      if (open && query) {
+        postToFrame(frameRef.current, {
+          type: "search",
+          query,
+          index: result?.current,
+          reveal: !scrollPositions.has(scrollKey),
+        });
+      }
     }
   });
 
   useFindShortcut(containerRef, openFind);
+
+  useShownChange(containerRef, (shown) => {
+    if (shown) {
+      restoreScroll();
+    } else {
+      pendingRestoreId.current = null;
+      setFrameVisible(frameRef.current, false);
+    }
+  });
 
   if (text.status === "error") return <ErrorText theme={theme} message={text.error.message} />;
 

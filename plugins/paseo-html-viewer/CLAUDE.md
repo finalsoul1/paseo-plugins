@@ -20,4 +20,6 @@
 - iframe에 `allow-same-origin`을 주지 않는다. 주면 문서 스크립트가 Paseo 앱과 같은 출처가 되어 앱의 DOM과 저장소에 접근할 수 있다. 그래서 바깥에서 iframe DOM을 읽지 못하고, 찾기는 iframe 안 스크립트가 하고 결과만 메시지로 받는다.
 - iframe에 포커스가 있으면 키 입력이 바깥 문서로 오지 않는다. iframe 안의 ⌘F는 찾기 스크립트가 `open-find` 메시지로 넘긴다.
 - React Native Web의 `TextInput`은 Enter 뒤에 포커스를 뺀다. 찾기 바는 `onKeyPress`에서 `preventDefault`로 막는다. 한글 조합 중 Enter(`isComposing`, `keyCode` 229)는 이동으로 처리하지 않는다.
+- `srcdoc` 문서의 기준 주소(`document.baseURI`)는 바깥 앱 주소다. `href="#id"`가 "앱 주소#id"로 풀려 iframe이 앱 주소로 넘어가 흰 화면이 되므로, 찾기 스크립트가 `#` 링크 클릭을 가로채 직접 스크롤한다. `base-uri 'none'` CSP 때문에 `<base>`로 고칠 수 없다.
+- Paseo는 최근 탭을 언마운트하지 않고 상위 View에 `display:none`을 걸어 숨긴다. 이때 iframe 스크롤이 0으로 깎이고 iframe 안에서는 `resize`로 알아챌 수 없다. 그래서 패널이 `ResizeObserver`로 숨김·표시를 보고, 숨긴 동안 온 위치는 버리고 다시 보일 때 저장한 위치를 보낸다.
 - 내장 뷰어는 `data:` URL을 쓰지만 이 패널은 `srcdoc`을 쓴다. Chromium의 URL 길이 한도(2MB) 때문에 큰 문서는 `data:` URL로 열리지 않을 수 있어서다. 이 한도에 걸리는지 실측하지는 않았다.

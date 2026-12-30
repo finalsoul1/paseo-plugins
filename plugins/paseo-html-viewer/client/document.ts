@@ -1,14 +1,17 @@
 export const MESSAGE_SOURCE = "paseo-html-find";
 
 export type FrameRequest =
-  | { type: "search"; query: string; index?: number }
+  | { type: "search"; query: string; index?: number; reveal?: boolean }
   | { type: "step"; delta: 1 | -1 }
-  | { type: "clear" };
+  | { type: "clear" }
+  | { type: "restore-scroll"; requestId: number; x: number; y: number };
 
 export type FrameEvent =
   | { type: "ready" }
   | { type: "result"; total: number; current: number }
-  | { type: "open-find" };
+  | { type: "open-find" }
+  | { type: "scroll"; x: number; y: number }
+  | { type: "scroll-restored"; requestId: number; x: number; y: number };
 
 // 내장 HTML 뷰어(FileHtmlPreview)와 같은 정책이다. 문서가 네트워크로 나가거나 다른 문서를 띄우지 못하게 막는다.
 const CSP = [
@@ -172,13 +175,13 @@ const FIND_SCRIPT = `(function () {
     post({ type: "result", total: ranges.length, current: current });
   }
 
-  function search(query, index) {
+  function search(query, index, shouldReveal) {
     ranges = query ? find(query) : [];
     if (!ranges.length) current = -1;
     else if (typeof index === "number" && index >= 0) current = Math.min(index, ranges.length - 1);
     else current = firstFromViewport();
     paint();
-    if (current >= 0) reveal(ranges[current]);
+    if (current >= 0 && shouldReveal) reveal(ranges[current]);
     report();
   }
 
@@ -202,9 +205,17 @@ const FIND_SCRIPT = `(function () {
   addEventListener("message", function (event) {
     var data = event.data;
     if (event.source !== parent || !data || data.source !== SOURCE) return;
-    if (data.type === "search") search(String(data.query || ""), data.index);
+    if (data.type === "search") search(String(data.query || ""), data.index, data.reveal !== false);
     else if (data.type === "step") step(data.delta === -1 ? -1 : 1);
     else if (data.type === "clear") clear();
+    else if (data.type === "restore-scroll") {
+      scrollTo({ left: data.x, top: data.y, behavior: "instant" });
+      post({ type: "scroll-restored", requestId: data.requestId, x: scrollX, y: scrollY });
+    }
+  });
+
+  addEventListener("scroll", function () {
+    post({ type: "scroll", x: scrollX, y: scrollY });
   });
 
   // iframe에 포커스가 있으면 키 입력이 바깥 문서로 가지 않는다. 찾기 단축키만 바깥으로 넘긴다.
@@ -215,6 +226,22 @@ const FIND_SCRIPT = `(function () {
     event.stopImmediatePropagation();
     post({ type: "open-find" });
   }, true);
+
+  // srcdoc 문서는 바깥 앱 주소를 기준 주소로 써서 href="#id" 가 "앱 주소#id" 로 풀린다.
+  // 그대로 두면 iframe 이 앱 주소로 넘어가 흰 화면이 되므로 문서 안 이동은 직접 스크롤한다.
+  // 문서 스크립트가 먼저 처리한 클릭은 건드리지 않도록 버블 단계에서 defaultPrevented 를 본다.
+  addEventListener("click", function (event) {
+    if (event.defaultPrevented) return;
+    var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+    var href = link ? link.getAttribute("href") : "";
+    if (!href || href.charAt(0) !== "#") return;
+    event.preventDefault();
+    var id = href.slice(1);
+    try { id = decodeURIComponent(id); } catch (error) {}
+    var target = id ? document.getElementById(id) || document.getElementsByName(id)[0] : null;
+    if (target) target.scrollIntoView();
+    else if (!id || id.toLowerCase() === "top") scrollTo(0, 0);
+  });
 
   // 문서 스크립트가 load 전에 그리는 내용까지 찾도록 load 뒤에 알린다.
   if (document.readyState === "complete") post({ type: "ready" });
@@ -229,5 +256,6 @@ export function buildDocument(html: string): string {
 export function isFrameEvent(data: unknown): data is FrameEvent & { source: string } {
   if (!data || typeof data !== "object") return false;
   const { source, type } = data as { source?: unknown; type?: unknown };
-  return source === MESSAGE_SOURCE && (type === "ready" || type === "result" || type === "open-find");
+  return source === MESSAGE_SOURCE
+    && (type === "ready" || type === "result" || type === "open-find" || type === "scroll" || type === "scroll-restored");
 }

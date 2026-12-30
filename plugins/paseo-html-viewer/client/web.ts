@@ -10,6 +10,7 @@ interface FrameWindow {
 
 export interface FrameElement {
   readonly contentWindow: FrameWindow | null;
+  readonly style: { visibility: string };
 }
 
 interface WebNode {
@@ -24,6 +25,12 @@ declare const window: {
 };
 
 declare const document: { activeElement: { tagName?: string } | null };
+
+declare class ResizeObserver {
+  constructor(callback: (entries: { contentRect: { width: number; height: number } }[]) => void);
+  observe(target: unknown): void;
+  disconnect(): void;
+}
 
 // allow-same-origin 은 주지 않는다. 주면 문서 스크립트가 같은 출처가 되어 Paseo 앱의 DOM과 저장소에 접근할 수 있다.
 export function HtmlFrame({ html, frameRef, title }: { html: string; frameRef: { current: FrameElement | null }; title: string }): ReactElement | null {
@@ -40,6 +47,10 @@ export function HtmlFrame({ html, frameRef, title }: { html: string; frameRef: {
 
 export function postToFrame(frame: FrameElement | null, request: FrameRequest): void {
   frame?.contentWindow?.postMessage({ ...request, source: MESSAGE_SOURCE }, "*");
+}
+
+export function setFrameVisible(frame: FrameElement | null, visible: boolean): void {
+  if (frame) frame.style.visibility = visible ? "" : "hidden";
 }
 
 // 다른 HTML 패널의 iframe 이 보낸 메시지와 섞이지 않게 보낸 창이 이 패널의 iframe 인지 확인한다.
@@ -90,4 +101,24 @@ export function useFindShortcut(container: { current: unknown }, onFind: () => v
 export function selectAll(input: unknown): void {
   if (Platform.OS !== "web") return;
   (input as { select?: () => void } | null)?.select?.();
+}
+
+// Paseo 는 최근 탭을 언마운트하지 않고 상위에 display:none 을 걸어 숨긴다. 크기가 0이 되는지로 숨김을 판단한다.
+export function useShownChange(container: { current: unknown }, onChange: (shown: boolean) => void): void {
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof ResizeObserver === "undefined" || !container.current) return;
+    let shown: boolean | null = null;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[entries.length - 1]?.contentRect;
+      if (!rect) return;
+      const next = rect.width > 0 && rect.height > 0;
+      if (next === shown) return;
+      shown = next;
+      latest.current(next);
+    });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [container]);
 }
