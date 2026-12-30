@@ -1,7 +1,14 @@
 {
   "id": "paseo-command-k-ime",
-  "name": "⌘K 한글 검색",
+  "name": "Korean search for ⌘K",
+  "description": "Searches the Command Center as you type Korean, and matches initial consonants and partly typed syllables.",
   "requirements": {
-    "paseo": ">=0.20.0"
+    "paseo": ">=0.23.0"
+  },
+  "translations": {
+    "ko": {
+      "name": "⌘K 한글 검색",
+      "description": "⌘K 검색창에서 한글을 입력하는 즉시 검색하고, 초성이나 입력하다 만 글자로도 찾는다."
+    }
   }
 }

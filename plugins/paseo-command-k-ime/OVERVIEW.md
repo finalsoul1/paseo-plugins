@@ -1,18 +1,21 @@
-# ⌘K 한글 검색
+Makes the Command Center (⌘K, or Ctrl+K on Windows and Linux) work well with Korean. Results update while you are still composing a syllable, and you can search by initial consonants or by a partly typed syllable.
 
-⌘K 검색창에서 한글을 입력하는 즉시 검색하고, 초성이나 입력하다 만 글자로도 찾는다.
+## How it searches
 
-## 동작
+- While composing: Paseo waits until a composition ends before it updates the search. This plugin passes Korean text to the search as you type it. Chinese, Japanese and other input methods keep Paseo's normal behavior.
+- Initial consonants: `ㅅㅈ` finds `설정`.
+- Partial syllables: `젬`, which appears midway through typing `제목`, already finds `제목`.
+- Spaces in titles are ignored for these two kinds of match, so `한글검색` finds `한글 검색`.
+- Paseo's own search runs first. Korean matching is tried only when Paseo finds no match in a title or subtitle.
 
-- 바로 검색: Paseo는 한글 조합이 끝날 때까지 검색어를 갱신하지 않는다. 이 플러그인은 ⌘K 검색창에서만 조합 중인 글자도 검색어로 전달한다. 일본어·중국어 입력기에도 똑같이 적용된다.
-- 초성 검색: 「ㅅㅈ」으로 「설정」을 찾는다.
-- 자모 검색: 「제목」을 입력하는 도중의 「젬」으로도 「제목」을 찾는다.
-- 초성 검색과 자모 검색은 찾을 대상의 띄어쓰기를 무시한다. 「한글검색」으로 「한글 검색」을 찾는다.
-- Paseo의 기존 검색을 먼저 쓰고, 제목이나 부제가 맞지 않을 때만 초성·자모로 다시 비교한다.
+There is nothing to set up.
 
-## 한계
+## Limitations
 
-- 데스크톱 앱과 웹에서만 동작한다.
-- 파일과 보관된 에이전트에는 초성·자모 검색이 적용되지 않는다. 보관된 워크스페이스는 앱이 미리 받아 둔 목록에만 적용된다.
-- 검색어와 제목의 띄어쓰기가 다르면 강조 표시가 한두 글자 짧을 수 있다.
-- Paseo에 검색 방식을 바꾸는 플러그인 API가 없어서 앱 내부의 검색 함수를 바꿔 끼운다(0.23.0에서 확인). 업데이트로 그 함수를 찾지 못하면 콘솔에 경고를 남기고 초성·자모 검색만 꺼진다. 바로 검색과 Paseo의 기존 검색은 그대로 동작한다.
+- Works in the desktop app and on the web, not in the mobile apps.
+- Initial-consonant and partial-syllable search does not cover files or archived agents. It covers archived workspaces only when the app has already loaded them.
+- When the spacing of the query differs from the title, the highlight can be one or two characters short.
+- Titles stored as decomposed Unicode, as some macOS file names are, do not match by initial consonants or partial syllables.
+- Paseo has no plugin API for changing how search matches. The plugin downloads the app's own script again, finds the internal search functions in it, and replaces them while the plugin is enabled. This was checked on Paseo 0.23.0. If a Paseo update moves those functions, the plugin logs a console warning and turns off initial-consonant and partial-syllable search. Searching while composing and Paseo's own search keep working.
+
+The plugin sends no search text or other data anywhere.
