@@ -1,4 +1,16 @@
 {
   "id": "quiet-light",
-  "requirements": { "paseo": ">=0.16.0" }
+  "name": "Quiet Light",
+  "description": "Brings the colors of VS Code's Quiet Light theme to Paseo.",
+  "media": [
+    "assets/screenshot.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.16.0"
+  },
+  "translations": {
+    "ko": {
+      "description": "VS Code의 Quiet Light 테마 색을 Paseo로 옮긴 라이트 테마다."
+    }
+  }
 }
