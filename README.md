@@ -11,7 +11,7 @@
 | `plugins/paseo-device-badges` | 워크스페이스 행에 iOS 시뮬레이터와 안드로이드 실기기(`adb reverse`)가 보는 dev 서버 포트를 배지로 보여 주고, 사이드바 헤더에 안드로이드 기기를 마지막으로 쓴 워크스페이스를 보여 준다. 시뮬레이터 배지는 `~/.config/paseo-device-badges/config.json` 설정이, 최근 사용 표시는 adb 사용을 기록하는 Claude Code 훅이 필요하다. |
 | `plugins/paseo-simulator-panel` | Explorer 「시뮬레이터」 탭에 워크스페이스의 iOS 시뮬레이터 화면을 실시간으로 띄우고 클릭·드래그·키보드로 조작한다. 켜진 시뮬레이터가 있는 워크스페이스에는 탭을 자동으로 연다. [serve-sim](https://github.com/EvanBacon/serve-sim)을 처음 쓸 때 설치해 탭이 열려 있는 동안 실행하고, `~/.config/paseo-simulator-panel/config.json`에 시뮬레이터 이름 접두사가 있어야 한다. Mac 데스크톱 앱 전용. |
 | `plugins/paseo-workspace-title` | 첫 응답이 끝나면 워크스페이스 제목을 대화 내용에 맞게 한국어로 다시 짓고, ⌘K 「워크스페이스 제목 갱신」으로 지금 워크스페이스의 제목을 다시 짓는다. 로그인된 `claude` CLI가 있어야 한다. |
-| `plugins/paseo-quick-archive` | 에이전트에게 워크스페이스를 보관하라는 메시지를 보낸다. 「마무리」(버튼, ⌘⌥A, ⌘K)는 닫으면 곤란한 일이 남았는지 확인한 뒤에, 「그대로 보관」(버튼, ⌘K)은 확인 없이 보관하게 한다. |
+| `plugins/paseo-quick-archive` | 에이전트에게 워크스페이스를 보관하라는 메시지를 보낸다. 「마무리」(버튼, ⌘⌥A, ⌘K)는 닫으면 곤란한 일이 남았는지 확인한 뒤에, 「그대로 보관」(버튼, ⌘K)은 확인 없이 보관하게 한다. 확인 기준을 담은 `workspace-archive` 스킬이 함께 들어 있고, 플러그인이 에이전트에 그 위치를 알려 준다. |
 | `plugins/paseo-aside` | 모든 에이전트에 Aside MCP 서버 두 개를 넣는다. `aside`는 사용자 브라우저 조작, `aside-memory`는 Aside 메모리와 Context Awareness 활동 기록 조회(읽기 전용)다. `~/.local/bin/aside`에 Aside CLI가 있어야 하고, provider 자체 MCP 설정에 같은 이름의 서버가 있으면 지워야 한다. |
 | `plugins/paseo-appearance` | `client/appearance.json`에 적어 둔 글꼴·크기 등 모양 설정을 앱 로드 시 맞춘다. 파일을 고치면 `paseo plugin reload paseo-appearance`로 반영한다. |
 | `plugins/korean-search` | ⌘K 검색창에서 한글 조합이 끝나기 전에도 글자마다 바로 검색하고, 초성(「ㅅㅈ」 → 「설정」)과 자모 단위로도 찾는다. 초성·자모 검색은 앱 내부 함수를 바꿔 끼우는 방식이라 Paseo 업데이트 뒤 꺼질 수 있다. |

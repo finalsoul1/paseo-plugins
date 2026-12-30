@@ -7,7 +7,10 @@
     "paseo-plugin.json",
     "OVERVIEW.md",
     "index.client.tsx",
-    "client/"
+    "index.server.ts",
+    "client/",
+    "server/",
+    "skills/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -15,6 +18,7 @@
   "devDependencies": {
     "@getpaseo/plugin": "0.23.0",
     "@tanstack/react-query": "^5.108.7",
+    "@types/node": "^24.19.5",
     "@types/react": "~19.2.0",
     "react": "19.1.0",
     "react-native": "0.81.5",
