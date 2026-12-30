@@ -1,4 +1,16 @@
 {
   "id": "solar-paper",
-  "requirements": { "paseo": ">=0.16.0" }
+  "name": "Solar Paper",
+  "description": "A light theme based on Solarized Light, with paler backgrounds and darker text.",
+  "media": [
+    "assets/screenshot.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.16.0"
+  },
+  "translations": {
+    "ko": {
+      "description": "Solarized Light보다 배경은 옅고 글자는 진한 라이트 테마다."
+    }
+  }
 }
