@@ -95,11 +95,16 @@ function cleanTitle(output: string): string | null {
   return title ? title.slice(0, MAX_TITLE_CHARS) : null;
 }
 
-function withPrefix(title: string, prefix: string): string {
-  const ticket = prefix.slice(1, -1);
+function withPrefix(title: string, ticket: string): string {
   // 모델이 지시와 달리 티켓 번호를 앞에 붙이면 접두사와 겹친다.
   const rest = title.replace(new RegExp(`^\\[?${ticket}\\]?\\s*`), "");
-  return `${prefix} ${rest}`;
+  return `[${ticket}] ${rest}`;
+}
+
+// 응답은 보지 않는다. 접두사를 설명한 응답까지 근거로 삼으면 잘못 붙은 접두사가 스스로를 떠받친다.
+function asked({ firstQuestion, recentTurns }: Conversation, ticket: string): boolean {
+  const questions = [firstQuestion ?? "", ...recentTurns.flatMap((turn) => turn.questions)].join("\n");
+  return new RegExp(`\\b${ticket}\\b`, "i").test(questions);
 }
 
 export async function generateTitle(conversation: Conversation, currentTitle: string | null): Promise<string | null> {
@@ -111,6 +116,7 @@ export async function generateTitle(conversation: Conversation, currentTitle: st
 
   const generated = cleanTitle(result.result);
   if (!generated) return null;
-  const prefix = currentTitle?.match(TICKET_PREFIX)?.[0].trim();
-  return prefix ? withPrefix(generated, prefix) : generated;
+  // 사용자가 꺼낸 적 없는 티켓은 생성 때 잘못 붙은 것이다. 되살리면 제목을 다시 지어도 지울 수 없다.
+  const ticket = currentTitle?.match(TICKET_PREFIX)?.[0].trim().slice(1, -1);
+  return ticket && asked(conversation, ticket) ? withPrefix(generated, ticket) : generated;
 }
