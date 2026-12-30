@@ -1,0 +1,16 @@
+{
+  "id": "searchable-html-viewer",
+  "name": "Searchable HTML viewer",
+  "description": "Opens HTML files as rendered pages and finds text in them with Cmd+F or Ctrl+F.",
+  "media": ["assets/screenshot.png"],
+  "build": [["npm", "ci", "--omit=dev", "--ignore-scripts"]],
+  "requirements": {
+    "paseo": ">=0.23.0"
+  },
+  "translations": {
+    "ko": {
+      "name": "검색되는 HTML 뷰어",
+      "description": "HTML 파일을 렌더링해서 보여 주고, ⌘F나 Ctrl+F로 문서 안의 글자를 찾는다."
+    }
+  }
+}

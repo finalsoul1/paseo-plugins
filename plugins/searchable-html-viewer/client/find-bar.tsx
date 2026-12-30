@@ -1,7 +1,9 @@
 import type { PluginTheme } from "@getpaseo/plugin";
+import { useTranslation } from "@getpaseo/plugin/client";
 import type { Ref } from "react";
 import { Text, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from "react-native";
 import { Button, SearchInput, SPACE } from "paseo-ui-kit";
+import { messages } from "./messages";
 
 interface Props {
   theme: PluginTheme;
@@ -20,7 +22,8 @@ type WebKeyPress = NativeSyntheticEvent<TextInputKeyPressEventData & { shiftKey?
 };
 
 export function FindBar({ theme, inputRef, query, result, onChangeQuery, onStep, onClose }: Props) {
-  const status = !query || !result ? "" : result.total === 0 ? "결과 없음" : `${result.current + 1}/${result.total}`;
+  const { t } = useTranslation(messages);
+  const status = !query || !result ? "" : result.total === 0 ? t("noResults") : `${result.current + 1}/${result.total}`;
   const canStep = !!result && result.total > 0;
 
   const onKeyPress = (event: WebKeyPress) => {
@@ -61,8 +64,8 @@ export function FindBar({ theme, inputRef, query, result, onChangeQuery, onStep,
           value={query}
           onChangeText={onChangeQuery}
           onKeyPress={onKeyPress}
-          placeholder="찾기"
-          accessibilityLabel="문서에서 찾기"
+          placeholder={t("findPlaceholder")}
+          accessibilityLabel={t("findLabel")}
           shortcutHint={false}
           autoCorrect={false}
           autoCapitalize="none"
@@ -72,9 +75,9 @@ export function FindBar({ theme, inputRef, query, result, onChangeQuery, onStep,
       <Text style={{ minWidth: 56, color: theme.colors.foregroundMuted, fontSize: 12, textAlign: "center" }} accessibilityLiveRegion="polite">
         {status}
       </Text>
-      <Button theme={theme} variant="tertiary" icon="ChevronUp" accessibilityLabel="이전 결과" onPress={() => onStep(-1)} disabled={!canStep} />
-      <Button theme={theme} variant="tertiary" icon="ChevronDown" accessibilityLabel="다음 결과" onPress={() => onStep(1)} disabled={!canStep} />
-      <Button theme={theme} variant="tertiary" icon="X" accessibilityLabel="찾기 닫기" onPress={onClose} />
+      <Button theme={theme} variant="tertiary" icon="ChevronUp" accessibilityLabel={t("previous")} onPress={() => onStep(-1)} disabled={!canStep} />
+      <Button theme={theme} variant="tertiary" icon="ChevronDown" accessibilityLabel={t("next")} onPress={() => onStep(1)} disabled={!canStep} />
+      <Button theme={theme} variant="tertiary" icon="X" accessibilityLabel={t("close")} onPress={onClose} />
     </View>
   );
 }

@@ -20,8 +20,8 @@ interface WebNode {
 declare const window: {
   addEventListener(type: "message", listener: (event: { source: unknown; data: unknown }) => void): void;
   removeEventListener(type: "message", listener: (event: { source: unknown; data: unknown }) => void): void;
-  addEventListener(type: "pointerdown", listener: (event: { target: unknown }) => void, capture: boolean): void;
-  removeEventListener(type: "pointerdown", listener: (event: { target: unknown }) => void, capture: boolean): void;
+  addEventListener(type: "pointerdown" | "focusin", listener: (event: { target: unknown }) => void, capture: boolean): void;
+  removeEventListener(type: "pointerdown" | "focusin", listener: (event: { target: unknown }) => void, capture: boolean): void;
 };
 
 declare const document: { activeElement: { tagName?: string } | null };
@@ -70,29 +70,31 @@ export function useFrameEvents(frameRef: { current: FrameElement | null }, onEve
 }
 
 // ⌘F 는 이 패널을 쓰고 있을 때만 가로챈다. 다른 pane 의 ⌘F(코드 편집기 찾기 등)는 그대로 둔다.
-// 포커스를 받지 않는 곳을 눌렀으면 activeElement 가 body 라서, 마지막으로 누른 곳이 이 패널인지도 본다.
+// 포커스를 받지 않는 곳을 누르거나 찾기 바를 닫으면 activeElement 가 body 라서, 마지막으로 쓴 곳이 이 패널인지도 본다.
 export function useFindShortcut(container: { current: unknown }, onFind: () => void): void {
   const latest = useRef(onFind);
   latest.current = onFind;
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    let pressedInside = false;
-    const onPointerDown = (event: { target: unknown }) => {
+    let usedInside = false;
+    const onUse = (event: { target: unknown }) => {
       const root = container.current as WebNode | null;
-      pressedInside = !!root && root.contains(event.target);
+      usedInside = !!root && root.contains(event.target);
     };
-    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerdown", onUse, true);
+    window.addEventListener("focusin", onUse, true);
     const removeShortcut = addWebShortcut("f", () => {
       const root = container.current as WebNode | null;
       if (!root || !isShown(root)) return false;
       const active = document.activeElement;
       const unfocused = !active || active.tagName === "BODY" || active.tagName === "HTML";
-      if (!root.contains(active) && !(unfocused && pressedInside)) return false;
+      if (!root.contains(active) && !(unfocused && usedInside)) return false;
       latest.current();
       return true;
     });
     return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerdown", onUse, true);
+      window.removeEventListener("focusin", onUse, true);
       removeShortcut();
     };
   }, [container]);

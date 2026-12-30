@@ -2,13 +2,15 @@ import { useFileText, useFileUrl, type PluginFile, type PluginFilePanelProps } f
 import { DocumentFrame, Loading } from "@getpaseo/plugin/client/ui";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, Text, View, type TextInput } from "react-native";
-import { isShown, SPACE } from "paseo-ui-kit";
+import { isShown, SPACE, useWebEscape } from "paseo-ui-kit";
 import { buildDocument, type FrameEvent } from "./document";
 import { FindBar } from "./find-bar";
 import { HtmlFrame, postToFrame, selectAll, setFrameVisible, useFindShortcut, useFrameEvents, useShownChange, type FrameElement } from "./web";
 
 // 패널이 다시 마운트돼도 보던 위치로 돌아가도록 모듈 범위에 둔다. 앱을 다시 시작하면 비워진다.
 const scrollPositions = new Map<string, { x: number; y: number }>();
+
+const RESTORE_TIMEOUT_MS = 500;
 
 interface FindResult {
   total: number;
@@ -43,13 +45,18 @@ function WebPanel({ file, theme, workspaceId }: PluginFilePanelProps) {
   };
 
   const openFind = () => {
-    if (!open) {
-      setOpen(true);
-      if (query) postToFrame(frameRef.current, { type: "search", query });
+    if (open) {
+      focusInput();
+      return;
     }
-    // 검색 바가 처음 그려질 때는 아직 입력칸이 없다. 그린 뒤에 포커스를 옮긴다.
-    setTimeout(focusInput, 0);
+    setOpen(true);
+    if (query) postToFrame(frameRef.current, { type: "search", query });
   };
+
+  // iframe 메시지로 열면 setTimeout 이 렌더링보다 먼저 실행될 수 있다. 입력칸이 그려진 뒤에 포커스를 옮긴다.
+  useLayoutEffect(() => {
+    if (open) focusInput();
+  }, [open]);
 
   const closeFind = () => {
     setOpen(false);
@@ -87,11 +94,19 @@ function WebPanel({ file, theme, workspaceId }: PluginFilePanelProps) {
     const requestId = ++nextRestoreId.current;
     pendingRestoreId.current = requestId;
     postToFrame(frameRef.current, { type: "restore-scroll", requestId, ...saved });
+    // 링크를 눌러 iframe 이 다른 페이지로 넘어갔으면 답이 오지 않는다. 빈 화면으로 남지 않게 다시 보여 준다.
+    setTimeout(() => {
+      if (pendingRestoreId.current !== requestId) return;
+      pendingRestoreId.current = null;
+      setFrameVisible(frameRef.current, true);
+    }, RESTORE_TIMEOUT_MS);
   };
 
   useFrameEvents(frameRef, (event: FrameEvent) => {
     if (event.type === "open-find") {
       openFind();
+    } else if (event.type === "escape") {
+      if (open) closeFind();
     } else if (event.type === "result") {
       setResult({ total: event.total, current: event.current });
     } else if (event.type === "scroll") {
@@ -117,6 +132,11 @@ function WebPanel({ file, theme, workspaceId }: PluginFilePanelProps) {
   });
 
   useFindShortcut(containerRef, openFind);
+  useWebEscape(containerRef, () => {
+    if (!open || !isShown(containerRef.current)) return false;
+    closeFind();
+    return true;
+  });
 
   useShownChange(containerRef, (shown) => {
     if (shown) {
@@ -127,11 +147,15 @@ function WebPanel({ file, theme, workspaceId }: PluginFilePanelProps) {
     }
   });
 
-  if (text.status === "error") return <ErrorText theme={theme} message={text.error.message} />;
-
   return (
     <View ref={containerRef} style={{ flex: 1, minHeight: 0, backgroundColor: theme.colors.surface0 }}>
-      {srcDoc === null ? <Loading /> : <HtmlFrame html={srcDoc} frameRef={frameRef} title={file.name} />}
+      {text.status === "error" ? (
+        <ErrorText theme={theme} message={text.error.message} />
+      ) : srcDoc === null ? (
+        <Loading />
+      ) : (
+        <HtmlFrame html={srcDoc} frameRef={frameRef} title={file.name} />
+      )}
       {open ? (
         <FindBar
           theme={theme}

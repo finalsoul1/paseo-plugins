@@ -10,6 +10,7 @@ export type FrameEvent =
   | { type: "ready" }
   | { type: "result"; total: number; current: number }
   | { type: "open-find" }
+  | { type: "escape" }
   | { type: "scroll"; x: number; y: number }
   | { type: "scroll-restored"; requestId: number; x: number; y: number };
 
@@ -32,6 +33,36 @@ const HIGHLIGHT_STYLE = [
   "::highlight(paseo-find){background-color:#fde047;color:#000}",
   "::highlight(paseo-find-current){background-color:#fb923c;color:#000}",
 ].join("");
+
+// sandbox iframe 에서는 localStorage 를 읽기만 해도 예외가 나서 문서 스크립트가 통째로 멈춘다.
+// 문서를 닫으면 사라지는 메모리 저장소로 바꿔 둔다.
+const STORAGE_SCRIPT = `(function () {
+  function memoryStorage() {
+    var items = new Map();
+    var methods = {
+      getItem: function (key) { key = String(key); return items.has(key) ? items.get(key) : null; },
+      setItem: function (key, value) { items.set(String(key), String(value)); },
+      removeItem: function (key) { items.delete(String(key)); },
+      clear: function () { items.clear(); },
+      key: function (index) { var keys = Array.from(items.keys()); return index in keys ? keys[index] : null; }
+    };
+    function isItem(key) { return typeof key === "string" && key !== "length" && !(key in methods); }
+    return new Proxy(methods, {
+      get: function (target, key) { return key === "length" ? items.size : isItem(key) ? items.get(key) : target[key]; },
+      set: function (target, key, value) { if (isItem(key)) items.set(key, String(value)); return true; },
+      has: function (target, key) { return isItem(key) ? items.has(key) : key in target; },
+      deleteProperty: function (target, key) { if (isItem(key)) items.delete(key); return true; },
+      ownKeys: function () { return Array.from(items.keys()); },
+      getOwnPropertyDescriptor: function (target, key) {
+        if (isItem(key) && items.has(key)) return { value: items.get(key), writable: true, enumerable: true, configurable: true };
+      }
+    });
+  }
+  ["localStorage", "sessionStorage"].forEach(function (name) {
+    try { if (window[name]) return; } catch (error) {}
+    Object.defineProperty(window, name, { value: memoryStorage(), configurable: true });
+  });
+})();`;
 
 // iframe 안에서 실행된다. 플러그인은 DOM lib 없이 타입체크하므로 문자열로 둔다.
 // 일치 표시는 CSS Custom Highlight API로 한다. 문서 DOM을 고치지 않아서 문서의 스크립트와 부딪히지 않는다.
@@ -75,11 +106,40 @@ const FIND_SCRIPT = `(function () {
     return block;
   }
 
+  function preservesSpace(element, cache) {
+    var hit = cache.get(element);
+    if (hit !== undefined) return hit;
+    var preserved = /^(pre|pre-wrap|break-spaces)$/.test(getComputedStyle(element).whiteSpace);
+    cache.set(element, preserved);
+    return preserved;
+  }
+
+  function addRun(segment, node, offset, text) {
+    if (!text) return;
+    segment.starts.push(segment.text.length);
+    segment.nodes.push(node);
+    segment.offsets.push(offset);
+    segment.text += text.replace(/\\u00a0/g, " ");
+  }
+
+  // 소스의 줄바꿈과 들여쓰기는 화면에서 공백 한 칸으로 보인다. 보이는 대로 찾도록 합치고, 원문 위치는 조각마다 적어 둔다.
+  function addCollapsed(segment, node) {
+    var spaces = /[ \\t\\n\\r\\f]+/g;
+    var from = 0;
+    for (var match = spaces.exec(node.data); match; match = spaces.exec(node.data)) {
+      addRun(segment, node, from, node.data.slice(from, match.index));
+      if (segment.text && segment.text.slice(-1) !== " ") addRun(segment, node, match.index, " ");
+      from = spaces.lastIndex;
+    }
+    addRun(segment, node, from, node.data.slice(from));
+  }
+
   function collect() {
     var root = document.body || document.documentElement;
     if (!root) return [];
     var visibleCache = new Map();
     var blockCache = new Map();
+    var spaceCache = new Map();
     var segments = [];
     var segment = null;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -88,12 +148,11 @@ const FIND_SCRIPT = `(function () {
       if (!element || !node.data || SKIP[element.tagName] || !visible(element, visibleCache)) continue;
       var block = blockOf(element, blockCache);
       if (!segment || segment.block !== block) {
-        segment = { block: block, text: "", nodes: [], starts: [] };
+        segment = { block: block, text: "", nodes: [], starts: [], offsets: [] };
         segments.push(segment);
       }
-      segment.starts.push(segment.text.length);
-      segment.nodes.push(node);
-      segment.text += node.data;
+      if (preservesSpace(element, spaceCache)) addRun(segment, node, 0, node.data);
+      else addCollapsed(segment, node);
     }
     return segments;
   }
@@ -108,12 +167,12 @@ const FIND_SCRIPT = `(function () {
       if (isEnd ? starts[mid] < offset : starts[mid] <= offset) lo = mid;
       else hi = mid - 1;
     }
-    return { node: segment.nodes[lo], offset: offset - starts[lo] };
+    return { node: segment.nodes[lo], offset: segment.offsets[lo] + offset - starts[lo] };
   }
 
   function find(query) {
     var found = [];
-    var needle = lower(query);
+    var needle = lower(query.replace(/\\u00a0/g, " "));
     var segments = collect();
     for (var s = 0; s < segments.length; s++) {
       var segment = segments[s];
@@ -153,14 +212,23 @@ const FIND_SCRIPT = `(function () {
   }
 
   function reveal(range) {
-    if (inView(range)) return;
-    var element = range.startContainer.parentElement;
-    if (element) element.scrollIntoView({ block: "center", inline: "nearest" });
-    // 긴 문단이나 <pre>는 요소를 가운데 둬도 일치한 줄이 화면 밖에 있을 수 있다.
-    if (!inView(range)) {
+    for (var box = range.startContainer.parentElement; box; box = box.parentElement) {
+      var style = getComputedStyle(box);
+      if (!/auto|scroll/.test(style.overflowX + style.overflowY)) continue;
       var rect = range.getBoundingClientRect();
-      scrollBy(0, rect.top - innerHeight / 2);
+      var area = box.getBoundingClientRect();
+      var hiddenY = rect.top < area.top || rect.bottom > area.top + box.clientHeight;
+      var hiddenX = rect.left < area.left || rect.right > area.left + box.clientWidth;
+      box.scrollBy({
+        left: hiddenX ? rect.left - area.left - box.clientWidth / 2 : 0,
+        top: hiddenY ? rect.top - area.top - box.clientHeight / 2 : 0,
+        behavior: "instant"
+      });
     }
+    if (inView(range)) return;
+    var target = range.getBoundingClientRect();
+    var outsideX = target.left < 0 || target.right > innerWidth;
+    scrollBy({ left: outsideX ? target.left - innerWidth / 2 : 0, top: target.top - innerHeight / 2, behavior: "instant" });
   }
 
   // 검색어를 입력할 때는 지금 보이는 위치에서 가장 가까운 다음 일치부터 보여 준다.
@@ -227,6 +295,10 @@ const FIND_SCRIPT = `(function () {
     post({ type: "open-find" });
   }, true);
 
+  addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !event.defaultPrevented) post({ type: "escape" });
+  });
+
   // srcdoc 문서는 바깥 앱 주소를 기준 주소로 써서 href="#id" 가 "앱 주소#id" 로 풀린다.
   // 그대로 두면 iframe 이 앱 주소로 넘어가 흰 화면이 되므로 문서 안 이동은 직접 스크롤한다.
   // 문서 스크립트가 먼저 처리한 클릭은 건드리지 않도록 버블 단계에서 defaultPrevented 를 본다.
@@ -239,6 +311,9 @@ const FIND_SCRIPT = `(function () {
     var id = href.slice(1);
     try { id = decodeURIComponent(id); } catch (error) {}
     var target = id ? document.getElementById(id) || document.getElementsByName(id)[0] : null;
+    for (var outer = target && target.parentElement; outer; outer = outer.parentElement) {
+      if (outer.tagName === "DETAILS") outer.open = true;
+    }
     if (target) target.scrollIntoView();
     else if (!id || id.toLowerCase() === "top") scrollTo(0, 0);
   });
@@ -250,12 +325,12 @@ const FIND_SCRIPT = `(function () {
 
 export function buildDocument(html: string): string {
   // 문서의 <!doctype>·<html>·<head>는 이 앞부분 뒤에 와도 브라우저가 무시하거나 합친다. 내장 뷰어도 같은 방식이다.
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>${HIGHLIGHT_STYLE}</style><script>${FIND_SCRIPT}</script>${html}`;
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>${HIGHLIGHT_STYLE}</style><script>${STORAGE_SCRIPT}</script><script>${FIND_SCRIPT}</script>${html.replace(/^\uFEFF/, "")}`;
 }
 
 export function isFrameEvent(data: unknown): data is FrameEvent & { source: string } {
   if (!data || typeof data !== "object") return false;
   const { source, type } = data as { source?: unknown; type?: unknown };
   return source === MESSAGE_SOURCE
-    && (type === "ready" || type === "result" || type === "open-find" || type === "scroll" || type === "scroll-restored");
+    && (type === "ready" || type === "result" || type === "open-find" || type === "escape" || type === "scroll" || type === "scroll-restored");
 }
