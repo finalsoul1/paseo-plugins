@@ -8,7 +8,7 @@ export function WrapUpPill({ agentId }: PluginComposerPillItemProps) {
     <ComposerPill
       icon="ListChecks"
       label="마무리"
-      title="닫으면 곤란한 일이 없으면 워크스페이스 보관"
+      title="하던 일을 마친 뒤 워크스페이스 보관"
       onPress={() => requestWrapUp(paseo, agentId)}
     />
   );
